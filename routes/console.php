@@ -30,8 +30,9 @@ $inProcess('subscriptions:renewals')->dailyAt('07:00');
  * Il giro dei domini: DNS e certificato dei domini da rivedere. Il cliente
  * cambia il DNS quando vuole, e lo stato si rimette in pari un poco alla volta:
  * ogni giro prende al massimo 40 domini, dal piu' vecchio, e si ferma dopo 45
- * secondi (un DNS rotto fa aspettare). Un dominio non ancora collegato si
- * rivede dopo 55 minuti, uno collegato dopo 23 ore.
+ * secondi (un DNS rotto fa aspettare). Si rivedono solo i domini non ancora
+ * collegati, ogni 55 minuti: uno collegato non si tocca piu', a meno che
+ * non si prema "Verifica" (o si passi --connected-hours).
  *
  * Il blocco anti-sovrapposizione dura 10 minuti: se il processo viene
  * interrotto, il giro non resta fermo per ore.

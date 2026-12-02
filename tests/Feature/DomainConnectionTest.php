@@ -183,7 +183,7 @@ class DomainConnectionTest extends TestCase
         $this->assertTrue($stale->fresh()->isConnected());
     }
 
-    public function test_un_dominio_collegato_si_rivede_dopo_un_giorno(): void
+    public function test_un_dominio_collegato_non_si_rivede_da_solo(): void
     {
         // Il DNS ora punta altrove: si vede se il dominio e' stato riesaminato.
         $this->fakeNetwork(['198.51.100.1']);
@@ -194,6 +194,12 @@ class DomainConnectionTest extends TestCase
         $old->forceFill($connected + ['domain_checked_at' => now()->subHours(24)])->saveQuietly();
 
         $this->artisan('domains:check')->assertSuccessful();
+
+        $this->assertTrue($fresh->fresh()->isConnected());
+        $this->assertTrue($old->fresh()->isConnected());
+
+        // Con --connected-hours si rivede anche chi e' collegato da piu' di quel tempo.
+        $this->artisan('domains:check', ['--connected-hours' => 23])->assertSuccessful();
 
         $this->assertTrue($fresh->fresh()->isConnected());
         $this->assertNull($old->fresh()->dns_verified_at);

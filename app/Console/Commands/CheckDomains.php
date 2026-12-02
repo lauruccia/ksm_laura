@@ -28,8 +28,9 @@ use Illuminate\Support\Carbon;
  *  - mai controllato: subito;
  *  - non ancora collegato (DNS o certificato mancanti): dopo --pending-minutes,
  *    perche' il cliente puo' aver cambiato il DNS;
- *  - gia' collegato: dopo --connected-hours, per accorgersi di un certificato
- *    scaduto o di un DNS spostato. "Verifica ora" resta sempre disponibile.
+ *  - gia' collegato: mai, da solo (--connected-hours=0). Chi vuole accorgersi di
+ *    un certificato scaduto o di un DNS spostato indica dopo quante ore rivederlo.
+ *    "Verifica ora" resta sempre disponibile.
  */
 class CheckDomains extends Command
 {
@@ -37,7 +38,7 @@ class CheckDomains extends Command
         {--limit=0 : Quanti domini rivedere al massimo in un giro (0 = tutti quelli da rivedere)}
         {--max-seconds=0 : Dopo quanti secondi non iniziare altre verifiche (0 = nessun limite)}
         {--pending-minutes=55 : Dopo quanti minuti si rivede un dominio non ancora collegato}
-        {--connected-hours=23 : Dopo quante ore si rivede un dominio collegato}';
+        {--connected-hours=0 : Dopo quante ore si rivede un dominio collegato (0 = mai)}';
 
     protected $description = 'Verifica DNS e certificato dei domini collegati alla piattaforma';
 
@@ -50,7 +51,8 @@ class CheckDomains extends Command
         $seconds = max(0, (int) $this->option('max-seconds'));
         $deadline = $seconds > 0 ? microtime(true) + $seconds : null;
         $pendingBefore = now()->subMinutes(max(1, (int) $this->option('pending-minutes')));
-        $connectedBefore = now()->subHours(max(1, (int) $this->option('connected-hours')));
+        $connectedHours = max(0, (int) $this->option('connected-hours'));
+        $connectedBefore = $connectedHours > 0 ? now()->subHours($connectedHours) : null;
 
         $checked = 0;
         $connected = 0;
@@ -95,7 +97,7 @@ class CheckDomains extends Command
      *
      * @param  class-string<Domain|Company>  $class
      */
-    private function due(string $class, Carbon $pendingBefore, Carbon $connectedBefore): Builder
+    private function due(string $class, Carbon $pendingBefore, ?Carbon $connectedBefore): Builder
     {
         $query = $class === Domain::class
             ? Domain::query()->where('is_active', true)
@@ -108,7 +110,7 @@ class CheckDomains extends Command
                         $pending->where('domain_checked_at', '<=', $pendingBefore)
                             ->where(fn ($notConnected) => $notConnected->whereNull('dns_verified_at')->orWhereNull('ssl_verified_at'));
                     })
-                    ->orWhere('domain_checked_at', '<=', $connectedBefore);
+                    ->when($connectedBefore, fn ($due) => $due->orWhere('domain_checked_at', '<=', $connectedBefore));
             })
             ->orderBy('domain_checked_at')
             ->orderBy('id');
