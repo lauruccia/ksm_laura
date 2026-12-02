@@ -169,6 +169,65 @@ class DomainConnectionTest extends TestCase
         $this->assertNull($withoutDomain->fresh()->domain_checked_at);
     }
 
+    public function test_il_giro_salta_i_domini_controllati_da_poco(): void
+    {
+        $this->fakeNetwork([self::SERVER_IP]);
+        $recent = $this->domain('recente.it');
+        $recent->forceFill(['domain_checked_at' => now()->subMinutes(10)])->saveQuietly();
+        $stale = $this->domain('vecchio.it');
+        $stale->forceFill(['domain_checked_at' => now()->subMinutes(70)])->saveQuietly();
+
+        $this->artisan('domains:check')->assertSuccessful();
+
+        $this->assertNull($recent->fresh()->dns_verified_at);
+        $this->assertTrue($stale->fresh()->isConnected());
+    }
+
+    public function test_un_dominio_collegato_si_rivede_dopo_un_giorno(): void
+    {
+        // Il DNS ora punta altrove: si vede se il dominio e' stato riesaminato.
+        $this->fakeNetwork(['198.51.100.1']);
+        $connected = ['dns_verified_at' => now()->subDays(2), 'ssl_verified_at' => now()->subDays(2)];
+        $fresh = $this->domain('collegato.it');
+        $fresh->forceFill($connected + ['domain_checked_at' => now()->subHours(5)])->saveQuietly();
+        $old = $this->domain('da-rivedere.it');
+        $old->forceFill($connected + ['domain_checked_at' => now()->subHours(24)])->saveQuietly();
+
+        $this->artisan('domains:check')->assertSuccessful();
+
+        $this->assertTrue($fresh->fresh()->isConnected());
+        $this->assertNull($old->fresh()->dns_verified_at);
+    }
+
+    public function test_il_giro_si_ferma_al_limite_e_parte_dal_piu_vecchio(): void
+    {
+        $this->fakeNetwork([self::SERVER_IP]);
+        $oldest = $this->domain('a.it');
+        $oldest->forceFill(['domain_checked_at' => now()->subHours(3)])->saveQuietly();
+        $older = $this->domain('b.it');
+        $older->forceFill(['domain_checked_at' => now()->subHours(2)])->saveQuietly();
+        $never = $this->domain('c.it');
+
+        $this->artisan('domains:check', ['--limit' => 2])->assertSuccessful();
+
+        // Prima chi non e' mai stato controllato, poi il controllo piu' vecchio.
+        $this->assertTrue($never->fresh()->isConnected());
+        $this->assertTrue($oldest->fresh()->isConnected());
+        $this->assertNull($older->fresh()->dns_verified_at);
+    }
+
+    public function test_il_giro_alterna_domini_e_aziende_con_il_limite(): void
+    {
+        $this->fakeNetwork([self::SERVER_IP]);
+        $domain = $this->domain();
+        $company = $this->company(['custom_domain' => 'decinabus.it']);
+
+        $this->artisan('domains:check', ['--limit' => 2])->assertSuccessful();
+
+        $this->assertNotNull($domain->fresh()->domain_checked_at);
+        $this->assertNotNull($company->fresh()->domain_checked_at);
+    }
+
     public function test_il_server_web_ha_il_permesso_solo_per_i_domini_della_piattaforma(): void
     {
         $this->domain('mangiareebere.it');

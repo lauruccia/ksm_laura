@@ -27,22 +27,28 @@ $inProcess = fn (string $command, array $options = []) => Schedule::call(fn () =
 $inProcess('subscriptions:renewals')->dailyAt('07:00');
 
 /*
- * Il giro dei domini: DNS e certificato di ogni dominio collegato. Il
- * cliente cambia il DNS quando vuole, e ogni ora lo stato si rimette in pari.
+ * Il giro dei domini: DNS e certificato dei domini da rivedere. Il cliente
+ * cambia il DNS quando vuole, e lo stato si rimette in pari un poco alla volta:
+ * ogni giro prende al massimo 40 domini, dal piu' vecchio, e si ferma dopo 45
+ * secondi (un DNS rotto fa aspettare). Un dominio non ancora collegato si
+ * rivede dopo 55 minuti, uno collegato dopo 23 ore.
+ *
+ * Il blocco anti-sovrapposizione dura 10 minuti: se il processo viene
+ * interrotto, il giro non resta fermo per ore.
  */
-$inProcess('domains:check')->hourly()->withoutOverlapping();
+$inProcess('domains:check', ['--limit' => 40, '--max-seconds' => 45])->everyFiveMinutes()->withoutOverlapping(10);
 
 /*
  * Lo stato KMoney dei venditori: debito e capacita' di vendita. La
  * notifica di KMoney arriva subito, il giro orario copre quelle perse.
  */
-$inProcess('kmoney:sync')->hourly()->withoutOverlapping();
+$inProcess('kmoney:sync')->hourly()->withoutOverlapping(30);
 
 /*
  * I collegamenti KMoney in attesa: appena KMoney approva, token e
  * segreto si ritirano. Il pulsante "Controlla ora" fa lo stesso subito.
  */
-$inProcess('kmoney:pairings')->everyFiveMinutes()->withoutOverlapping();
+$inProcess('kmoney:pairings')->everyFiveMinutes()->withoutOverlapping(10);
 
 /*
  * Con la cache sul database le chiavi scadute restano nella tabella finche'
@@ -67,13 +73,18 @@ $inProcess('analytics:prune')->dailyAt('04:45');
  * Ogni ora si contrassegnano le visite che sembrano di programmi (analytics:classify):
  * le statistiche le nascondono di serie e le leggono da quel contrassegno.
  * A ogni giro si recupera anche un tratto di storico, finche' non e' tutto esaminato.
+ * Al minuto 10 e non al 7: con il cron ogni 5 minuti il minuto 7 non esiste e non partirebbe mai.
  */
-$inProcess('analytics:classify')->hourlyAt(7)->withoutOverlapping(30);
+$inProcess('analytics:classify')->hourlyAt(10)->withoutOverlapping(30);
 
 /*
  * La coda: notifiche di pagamento e stato KMoney arrivano dai webhook e si
- * elaborano qui. Non c'e' un processo sempre acceso, quindi ogni minuto si
- * svuota la coda e ci si ferma prima del giro dopo. Sta per ultima: puo'
- * durare fino a 50 secondi e gli altri giri non devono aspettarla.
+ * elaborano qui. Non c'e' un processo sempre acceso: il lavoratore resta in
+ * ascolto per 280 secondi (guarda la coda ogni 5) e si ferma prima del giro
+ * dopo, cosi' basta un cron ogni 5 minuti e i lavori partono in pochi secondi.
+ * Se il cron gira ogni minuto funziona uguale: finche' il lavoratore e' attivo
+ * i giri successivi lo saltano. Il blocco dura 6 minuti, poco piu' del tempo
+ * massimo, per non restare fermo se il processo viene interrotto.
+ * Sta per ultima: gli altri giri non devono aspettarla.
  */
-$inProcess('queue:work', ['--stop-when-empty' => true, '--max-time' => 50])->everyMinute()->withoutOverlapping(5);
+$inProcess('queue:work', ['--sleep' => 5, '--max-time' => 280])->everyMinute()->withoutOverlapping(6);

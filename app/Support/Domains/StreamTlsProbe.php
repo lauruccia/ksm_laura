@@ -10,7 +10,7 @@ namespace App\Support\Domains;
  */
 final class StreamTlsProbe implements TlsProbe
 {
-    private const TIMEOUT_SECONDS = 8;
+    private const TIMEOUT_SECONDS = 3;
 
     public function check(string $host): ?string
     {
