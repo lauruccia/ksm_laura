@@ -11,6 +11,8 @@
         <span class="ksm-badge">{{ $user->role?->name ?? 'nessun ruolo' }}</span>
     </div>
 
+    <p class="ksm-muted"><a href="{{ route('admin.two-factor.show') }}">Sicurezza dell'accesso: codice a tempo (2FA)</a></p>
+
     <form class="ksm-formpage" method="POST" action="{{ route('admin.profile.update') }}">
         @csrf @method('PUT')
 

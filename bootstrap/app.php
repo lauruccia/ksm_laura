@@ -21,7 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // L'ordine conta: prima le sezioni con un prefisso proprio,
             // per ultima la rotta jolly delle pagine.
             // L'amministrazione esiste solo sul sito principale.
-            Route::middleware(['web', 'platform'])->group(base_path('routes/admin.php'));
+            Route::middleware(['admin.ip', 'web', 'platform'])->group(base_path('routes/admin.php'));
             Route::middleware('web')->group(base_path('routes/account.php'));
             Route::middleware('web')->group(base_path('routes/pages.php'));
         },
@@ -34,6 +34,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Prima della sessione: www.dominio passa subito all'indirizzo senza www.
         // Lo scudo e' il primo di tutti: una richiesta respinta non apre sessioni ne' tocca il database.
         $middleware->prepend(App\Http\Middleware\BlockAbusiveRequests::class);
+
+        $middleware->append(App\Http\Middleware\SecurityHeaders::class);
 
         $middleware->web(prepend: [
             App\Http\Middleware\RedirectWww::class,
@@ -64,6 +66,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'advertiser' => App\Http\Middleware\EnsureUserIsAdvertiser::class,
             'platform' => App\Http\Middleware\EnsurePlatformSite::class,
             'management.token' => App\Http\Middleware\AuthenticateManagementToken::class,
+            'admin.ip' => App\Http\Middleware\RestrictAdminByIp::class,
+            'admin.2fa' => App\Http\Middleware\RequireTwoFactor::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

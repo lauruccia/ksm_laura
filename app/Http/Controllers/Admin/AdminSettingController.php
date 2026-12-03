@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminPaymentSetting;
 use App\Models\AdminSetting;
 use App\Models\SmtpSetting;
+use App\Support\MapEmbed;
 use App\Support\Images\ImageStore;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -64,6 +65,9 @@ class AdminSettingController extends Controller
             $replaced[] = $settings->hero_image;
         }
         unset($data['remove_hero_image']);
+
+        // Solo l'incorporamento di Google Maps: il resto del codice incollato si scarta.
+        $data['location_map_embed'] = MapEmbed::clean($data['location_map_embed'] ?? null);
 
         // Solo le reti con un indirizzo: il piede mostra le icone di quelle.
         $data['social_links'] = array_map(fn ($url) => $url ?: null, $data['social_links'] ?? []);

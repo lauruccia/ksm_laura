@@ -48,6 +48,17 @@ return [
         'store' => env('KSM_SHIELD_STORE', 'file'),
     ],
 
+    /*
+     * Accesso all'amministrazione.
+     *  - KSM_ADMIN_IPS: elenco di IP o intervalli (CIDR) separati da virgola che possono
+     *    aprire /amministrazione. Vuoto = nessuna restrizione.
+     *  - KSM_ADMIN_2FA=true: il codice a tempo diventa obbligatorio per chi amministra.
+     */
+    'admin' => [
+        'allowed_ips' => array_values(array_filter(array_map('trim', explode(',', (string) env('KSM_ADMIN_IPS', ''))))),
+        'require_2fa' => (bool) env('KSM_ADMIN_2FA', false),
+    ],
+
     /* Lingue disponibili nel selettore di intestazione. */
     'locales' => [
         'it' => 'Italiano',

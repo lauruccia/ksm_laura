@@ -9,6 +9,8 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -16,6 +18,9 @@ class LoginController extends Controller
 {
     /** Errori del modulo dentro l'acquisto: sacca sua, per non confonderli con quelli della registrazione. */
     public const BAG = 'accesso';
+
+    /** Errori di password ammessi in un minuto, per la stessa email dallo stesso IP. */
+    public const MAX_ATTEMPTS = 5;
 
     public function show(): View
     {
@@ -33,15 +38,31 @@ class LoginController extends Controller
             'password' => ['required', 'string'],
         ])->validateWithBag($bag);
 
+        // Tentativi contati per email e IP: chi indovina password a raffica si ferma dopo 5 errori.
+        $throttleKey = Str::lower($credentials['email']).'|'.$request->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, self::MAX_ATTEMPTS)) {
+            throw ValidationException::withMessages([
+                'email' => __('Troppi tentativi di accesso. Riprova tra :secondi secondi.', [
+                    'secondi' => RateLimiter::availableIn($throttleKey),
+                ]),
+            ])->errorBag($bag);
+        }
+
         if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+            RateLimiter::hit($throttleKey, 60);
+
             throw ValidationException::withMessages([
                 'email' => __('Credenziali non valide.'),
             ])->errorBag($bag);
         }
 
+        RateLimiter::clear($throttleKey);
+
         // Il carrello sta in sessione e sopravvive al cambio di identificativo:
         // chi entra dalla cassa ritrova l'ordine dov'era.
         $request->session()->regenerate();
+        $request->session()->forget('two_factor_passed');
 
         return $inline
             ? redirect()->to(AuthReturn::url($ritorno, route('home')))

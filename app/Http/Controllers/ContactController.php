@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Mail\ContactMessage;
 use App\Models\AdminSetting;
 use App\Models\Company;
+use App\Support\MapEmbed;
 use App\Support\Analytics\Conversions;
 use App\Support\ContactGuard;
 use App\Support\TenantContext;
@@ -41,7 +42,7 @@ class ContactController extends Controller
             'address' => $settings->address,
             'phone' => $settings->contact_number,
             'email' => $settings->website_email,
-            'map' => $settings->location_map_embed,
+            'map' => MapEmbed::clean($settings->location_map_embed),
         ]]);
     }
 

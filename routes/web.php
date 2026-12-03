@@ -112,7 +112,7 @@ Route::prefix('pagamento')->name('checkout.')->group(function () {
 
 Route::middleware('guest')->group(function () {
     Route::get('/accedi', [LoginController::class, 'show'])->name('login');
-    Route::post('/accedi', [LoginController::class, 'store'])->name('login.store');
+    Route::post('/accedi', [LoginController::class, 'store'])->middleware('throttle:30,1')->name('login.store');
 
     // Due registrazioni distinte: il privato compra, l'azienda si iscrive al
     // marketplace con un piano. /registrati fa scegliere fra le due.
@@ -129,15 +129,15 @@ Route::middleware('guest')->group(function () {
     });
 
     Route::get('/password/recupero', [PasswordResetController::class, 'request'])->name('password.request');
-    Route::post('/password/recupero', [PasswordResetController::class, 'email'])->name('password.email');
+    Route::post('/password/recupero', [PasswordResetController::class, 'email'])->middleware('throttle:5,1')->name('password.email');
     Route::get('/password/reimposta/{token}', [PasswordResetController::class, 'reset'])->name('password.reset');
-    Route::post('/password/reimposta', [PasswordResetController::class, 'update'])->name('password.update');
+    Route::post('/password/reimposta', [PasswordResetController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
 });
 
 Route::middleware('auth')->group(function () {
     Route::get('/verifica', [VerificationController::class, 'show'])->name('verification.show');
-    Route::post('/verifica', [VerificationController::class, 'verify'])->name('verification.verify');
-    Route::post('/verifica/reinvia', [VerificationController::class, 'resend'])->name('verification.resend');
+    Route::post('/verifica', [VerificationController::class, 'verify'])->middleware('throttle:6,1')->name('verification.verify');
+    Route::post('/verifica/reinvia', [VerificationController::class, 'resend'])->middleware('throttle:3,1')->name('verification.resend');
     Route::post('/esci', [LoginController::class, 'destroy'])->name('logout');
 });
 

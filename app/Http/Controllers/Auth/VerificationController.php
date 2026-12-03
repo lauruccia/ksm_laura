@@ -24,7 +24,8 @@ class VerificationController extends Controller
         $request->validate(['code' => ['required', 'string', 'max:10']]);
         $user = $request->user();
 
-        $valid = $user->verification_code === $request->string('code')->toString()
+        $valid = is_string($user->verification_code)
+            && hash_equals($user->verification_code, trim($request->string('code')->toString()))
             && $user->verification_code_expires_at?->isFuture();
 
         if (! $valid) {

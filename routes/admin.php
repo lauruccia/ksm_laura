@@ -24,6 +24,7 @@ use App\Http\Controllers\Admin\AdminRoleController;
 use App\Http\Controllers\Admin\AdminSettingController;
 use App\Http\Controllers\Admin\AdminSubscriptionController;
 use App\Http\Controllers\Admin\AdminUserController;
+use App\Http\Controllers\Admin\TwoFactorController;
 use App\Support\Permissions as P;
 use Illuminate\Support\Facades\Route;
 
@@ -41,7 +42,22 @@ use Illuminate\Support\Facades\Route;
 |
 */
 
+/*
+ * Secondo fattore: queste rotte stanno fuori dal controllo del codice,
+ * altrimenti chi deve ancora inserirlo non potrebbe arrivarci.
+ */
 Route::middleware(['auth', 'admin'])
+    ->prefix('amministrazione')
+    ->name('admin.two-factor.')
+    ->group(function () {
+        Route::get('/verifica-codice', [TwoFactorController::class, 'challenge'])->name('challenge');
+        Route::post('/verifica-codice', [TwoFactorController::class, 'verify'])->middleware('throttle:5,1')->name('verify');
+        Route::get('/sicurezza', [TwoFactorController::class, 'show'])->name('show');
+        Route::post('/sicurezza/attiva', [TwoFactorController::class, 'enable'])->middleware('throttle:10,1')->name('enable');
+        Route::post('/sicurezza/disattiva', [TwoFactorController::class, 'disable'])->middleware('throttle:5,1')->name('disable');
+    });
+
+Route::middleware(['auth', 'admin', 'admin.2fa'])
     ->prefix('amministrazione')
     ->name('admin.')
     ->group(function () {

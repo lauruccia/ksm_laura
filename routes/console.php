@@ -27,6 +27,12 @@ $inProcess = fn (string $command, array $options = []) => Schedule::call(fn () =
 $inProcess('subscriptions:renewals')->dailyAt('07:00');
 
 /*
+ * Una volta al giorno cerca script fuori posto in public/ e nei caricamenti:
+ * se ne trova scrive un avviso (livello alert) in storage/logs.
+ */
+$inProcess('ksm:check-files')->dailyAt('04:10');
+
+/*
  * Il giro dei domini: DNS e certificato dei domini da rivedere. Il cliente
  * cambia il DNS quando vuole, e lo stato si rimette in pari un poco alla volta:
  * ogni giro prende al massimo 40 domini, dal piu' vecchio, e si ferma dopo 45
