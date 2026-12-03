@@ -107,6 +107,20 @@ class DomainOwnershipTest extends TestCase
         $this->assertStringContainsString('Registrar Serverplan', $result->note);
     }
 
+    public function test_registrar_scritto_server_plan_con_lo_spazio_e_nostro(): void
+    {
+        $this->fake(['d.com' => []], ['d.com' => ['ns1.example.net']], ['d.com' => new RegistrarInfo('Server Plan Srl')]);
+
+        $this->assertSame(DomainOwnership::MINE, app(DomainOwnershipChecker::class)->check('d.com')->status);
+    }
+
+    public function test_dns_dnshigh_di_serverplan_basta_per_essere_nostro(): void
+    {
+        $this->fake(['e.com' => []], ['e.com' => ['ns1.dnshigh.com', 'ns2.dnshigh.com']]);
+
+        $this->assertSame(DomainOwnership::MINE, app(DomainOwnershipChecker::class)->check('e.com')->status);
+    }
+
     public function test_senza_nessun_indizio_e_non_piu_nostro_e_dice_dove_sta(): void
     {
         $this->fake(['perso.it' => ['203.0.113.9']], ['perso.it' => ['ns1.aruba.it']], ['perso.it' => new RegistrarInfo('Aruba S.p.A.')]);

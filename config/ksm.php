@@ -126,7 +126,7 @@ return [
     'ownership' => [
         'keywords' => array_values(array_filter(array_map('trim', explode(',', (string) env(
             'KSM_OWNERSHIP_KEYWORDS',
-            'serverplan,supporthost,svrsh,sphostserver,gruppokosmos,kosmopay,kosmolab'
+            'serverplan,dnshigh,supporthost,svrsh,sphostserver,gruppokosmos,kosmopay,kosmolab'
         ))))),
         // Dopo quanti giorni un dominio gia' controllato si rivede da solo.
         'recheck_days' => (int) env('KSM_OWNERSHIP_RECHECK_DAYS', 30),

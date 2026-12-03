@@ -99,14 +99,23 @@ class DomainOwnershipChecker
 
     private function matches(string $text): bool
     {
-        $text = strtolower($text);
+        // Si confrontano solo lettere e cifre: il registrar scrive "Server Plan Srl"
+        // con lo spazio, la parola chiave e' "serverplan".
+        $text = $this->squash($text);
 
         foreach ((array) config('ksm.ownership.keywords') as $keyword) {
-            if ($keyword !== '' && str_contains($text, strtolower($keyword))) {
+            $keyword = $this->squash((string) $keyword);
+
+            if ($keyword !== '' && str_contains($text, $keyword)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private function squash(string $text): string
+    {
+        return preg_replace('/[^a-z0-9]/', '', strtolower($text)) ?? '';
     }
 }
