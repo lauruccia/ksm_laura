@@ -27,6 +27,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 
 /**
@@ -113,6 +114,7 @@ class AdminDomainController extends AdminResourceController
             'perPageOptions' => self::PER_PAGE,
             'types' => Domain::TYPES,
             'hosting' => $this->hostingSummary(),
+            'readyCount' => $this->readyToActivate()->count(),
         ] + $this->shared());
     }
 
@@ -174,14 +176,23 @@ class AdminDomainController extends AdminResourceController
 
         if (in_array($action, ['activate', 'deactivate'], true)) {
             $count = 0;
-            $query->chunkById(200, function ($domains) use ($action, &$count) {
+            $withoutFilter = 0;
+            $query->chunkById(200, function ($domains) use ($action, &$count, &$withoutFilter) {
                 foreach ($domains as $domain) {
+                    // Senza categoria né luogo un dominio aprirebbe tutto KSM: resta spento.
+                    if ($action === 'activate' && ! $domain->hasFilter()) {
+                        $withoutFilter++;
+
+                        continue;
+                    }
+
                     $domain->update(['is_active' => $action === 'activate']);
                     $count++;
                 }
             });
 
-            return back()->with('success', trans_choice(':count dominio aggiornato.|:count domini aggiornati.', $count));
+            return back()->with('success', trans_choice(':count dominio aggiornato.|:count domini aggiornati.', $count)
+                .($withoutFilter ? ' '.trans_choice(':count non acceso perché senza categoria né luogo: usa "Assegna categoria e luogo".|:count non accesi perché senza categoria né luogo: usa "Assegna categoria e luogo".', $withoutFilter) : ''));
         }
 
         $count = 0;
@@ -199,6 +210,23 @@ class AdminDomainController extends AdminResourceController
                 : ':count dominio messo in coda per la verifica: lo stato si aggiorna nei prossimi minuti.|:count domini messi in coda per la verifica: lo stato si aggiorna nei prossimi minuti.',
             $count
         ));
+    }
+
+    /** Domini spenti che hanno già categoria o luogo: pronti da accendere. */
+    private function readyToActivate(): Collection
+    {
+        return Domain::query()->where('is_active', false)->get()->filter(fn (Domain $domain) => $domain->hasFilter());
+    }
+
+    /** Accende in un colpo tutti i domini spenti che hanno categoria o luogo. */
+    public function activateReady(): RedirectResponse
+    {
+        $ready = $this->readyToActivate();
+        $ready->each(fn (Domain $domain) => $domain->update(['is_active' => true]));
+
+        return back()->with('success', $ready->isEmpty()
+            ? 'Nessun dominio da accendere: i domini spenti non hanno ancora categoria né luogo.'
+            : trans_choice(':count dominio acceso.|:count domini accesi.', $ready->count()));
     }
 
     /** Server e pannello in uso, per la riga in cima all'elenco e la pagina Server e hosting. */

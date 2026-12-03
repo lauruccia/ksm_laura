@@ -392,9 +392,7 @@ final class CategoryAssignment
                 $domain->filter_place = $row['place'];
             }
 
-            $hasFilter = ! empty($domain->company_category_ids) || ! empty($domain->product_category_ids) || filled($domain->filter_place);
-
-            if ($activate && $hasFilter && ! $domain->is_active) {
+            if ($activate && $domain->hasFilter() && ! $domain->is_active) {
                 $domain->is_active = true;
                 $result['activated']++;
             }

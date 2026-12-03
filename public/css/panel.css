@@ -1915,3 +1915,21 @@ body:not(:has([data-bulk])) [data-bulk-page] { visibility: hidden; }
 .ksm-counter { color: var(--ksm-muted, #6b7785); }
 .ksm-counter.is-ok { color: #1e7e43; }
 .ksm-counter.is-warn { color: #b25e00; }
+
+/* Filtri rapidi sopra gli elenchi (es. Nomi a dominio: puntati e non puntati). */
+.ksm-filtertabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.ksm-filtertab {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 7px 14px; border-radius: 999px;
+    background: var(--ksm-line-soft); color: var(--ksm-ink);
+    font-size: .88rem; text-decoration: none; border: 1px solid transparent;
+}
+.ksm-filtertab strong { font-weight: 700; }
+.ksm-filtertab.is-active { background: var(--ksm-ink); color: #fff; }
+.ksm-filtertab--warn:not(.is-active) { background: #FFF1D6; border-color: #F0C77A; }
+
+/* Righe dei nomi a dominio: giallo se non è puntato, azzurro se è puntato ma ancora spento. */
+.ksm-table tr.is-unpointed td { background: #FFF8E8; }
+.ksm-table tr.is-unpointed td:first-child { box-shadow: inset 4px 0 0 #E0A030; }
+.ksm-table tr.is-pointed-off td { background: #EEF5FB; }
+.ksm-table tr.is-pointed-off td:first-child { box-shadow: inset 4px 0 0 #5B9BD5; }

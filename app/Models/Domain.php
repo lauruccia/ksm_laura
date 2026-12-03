@@ -54,6 +54,12 @@ class Domain extends Model
         'companies_with_products' => 'boolean',
     ];
 
+    /** Ha almeno una categoria o un luogo: senza, aprirebbe tutto KSM e non va acceso. */
+    public function hasFilter(): bool
+    {
+        return ! empty($this->company_category_ids) || ! empty($this->product_category_ids) || filled($this->filter_place);
+    }
+
     protected static function booted(): void
     {
         // Categorie come numeri senza doppioni, luogo ripulito, e il tipo che l'elenco mostra.

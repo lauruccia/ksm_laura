@@ -60,9 +60,7 @@ abstract class AdminResourceController extends Controller
     }
 
     /** Aggiunge alle righe della pagina valori calcolati da mostrare in elenco. */
-    protected function prepareRows(Collection $records): void
-    {
-    }
+    protected function prepareRows(Collection $records): void {}
 
     /**
      * Pulsanti in piu' su ogni riga dell'elenco, oltre a Modifica ed Elimina.
@@ -94,6 +92,17 @@ abstract class AdminResourceController extends Controller
         return [];
     }
 
+    /**
+     * Scelte rapide sopra l'elenco (tutti, solo questi...): ognuna con il nome del
+     * parametro nell'indirizzo, il suo valore, l'etichetta e quanti elementi dà.
+     *
+     * @return list<array{param: string, value: string, label: string, count: int, tone?: string}>
+     */
+    protected function filterTabs(Request $request): array
+    {
+        return [];
+    }
+
     public function index(Request $request): View
     {
         $records = $this->filters($this->model::query(), $request)
@@ -103,7 +112,7 @@ abstract class AdminResourceController extends Controller
 
         $this->prepareRows($records->getCollection());
 
-        return view('admin.resource.index', ['records' => $records] + $this->shared());
+        return view('admin.resource.index', ['records' => $records, 'filterTabs' => $this->filterTabs($request)] + $this->shared());
     }
 
     /** I filtri dell'elenco, gli stessi per la pagina e per "tutti i risultati". */

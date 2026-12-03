@@ -28,6 +28,12 @@
             @if ($canHosting)
                 <a class="ksm-btn ksm-btn--ghost ksm-btn--sm" href="{{ route('admin.domains.hosting') }}"><x-icon name="settings" :size="16" /> Server e hosting</a>
             @endif
+            @if (($readyCount ?? 0) > 0)
+                <form method="POST" action="{{ route('admin.domains.activate_ready') }}" onsubmit="return confirm('Accendere {{ $readyCount }} domini che hanno già categoria o luogo?');">
+                    @csrf
+                    <button class="ksm-btn ksm-btn--primary ksm-btn--sm" type="submit">Accendi i {{ number_format($readyCount, 0, ',', '.') }} pronti</button>
+                </form>
+            @endif
             <a class="ksm-btn ksm-btn--ghost ksm-btn--sm" href="{{ route('admin.domains.categories') }}">Assegna categorie</a>
             <a class="ksm-btn ksm-btn--primary ksm-btn--sm" href="{{ route('admin.domains.create') }}">Nuovo</a>
         </span>

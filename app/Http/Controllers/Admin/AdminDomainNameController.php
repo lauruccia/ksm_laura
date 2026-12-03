@@ -67,6 +67,11 @@ class AdminDomainNameController extends AdminResourceController
             $record->pointing = $domain === null
                 ? 'Non puntato'
                 : $domain->connectionLabel().($domain->is_active ? '' : ' (non attivo)');
+            $record->row_class = match (true) {
+                $domain === null => 'is-unpointed',
+                ! $domain->is_active => 'is-pointed-off',
+                default => null,
+            };
         }
     }
 
@@ -224,10 +229,27 @@ class AdminDomainNameController extends AdminResourceController
 
     public function filters(Builder $query, Request $request): Builder
     {
-        return $query->when(
-            $request->string('cerca')->toString(),
-            fn ($q, $term) => $q->matching($term)
-        );
+        return $query
+            ->when($request->string('cerca')->toString(), fn ($q, $term) => $q->matching($term))
+            ->when($request->string('puntamento')->toString(), fn ($q, $state) => match ($state) {
+                'non_puntati' => $q->whereNotIn('name', Domain::query()->select('domain')),
+                'puntati' => $q->whereIn('name', Domain::query()->select('domain')),
+                'da_accendere' => $q->whereIn('name', Domain::query()->where('is_active', false)->select('domain')),
+                default => $q,
+            });
+    }
+
+    /** Tutti, non puntati, puntati e da accendere, con quanti sono (seguono la ricerca). */
+    protected function filterTabs(Request $request): array
+    {
+        $count = fn (string $state) => $this->filters(DomainName::query(), $request->duplicate(array_merge($request->query(), ['puntamento' => $state])))->count();
+
+        return [
+            ['param' => 'puntamento', 'value' => '', 'label' => 'Tutti', 'count' => $count('')],
+            ['param' => 'puntamento', 'value' => 'non_puntati', 'label' => 'Non puntati', 'count' => $count('non_puntati'), 'tone' => 'warn'],
+            ['param' => 'puntamento', 'value' => 'puntati', 'label' => 'Puntati', 'count' => $count('puntati')],
+            ['param' => 'puntamento', 'value' => 'da_accendere', 'label' => 'Puntati e spenti', 'count' => $count('da_accendere')],
+        ];
     }
 
     public function index(Request $request): View
@@ -239,7 +261,7 @@ class AdminDomainNameController extends AdminResourceController
 
         $this->prepareRows($records->getCollection());
 
-        return view('admin.resource.index', ['records' => $records] + $this->shared());
+        return view('admin.resource.index', ['records' => $records, 'filterTabs' => $this->filterTabs($request)] + $this->shared());
     }
 
     /** Il modulo per incollare tanti nomi insieme. */

@@ -28,7 +28,7 @@
         <p>
             <button class="ksm-btn ksm-btn--primary" type="submit" @disabled($applicable === 0)>Applica a {{ number_format($applicable, 0, ',', '.') }} domini</button>
             <button class="ksm-btn ksm-btn--ghost" type="submit" formaction="{{ route('admin.domains.categories.export') }}">Scarica il CSV</button>
-            <label style="margin-left: 12px;"><input type="checkbox" name="activate" value="1"> Accendi anche i domini che dopo questo hanno una categoria o un luogo</label>
+            <label style="margin-left: 12px;"><input type="checkbox" name="activate" value="1" checked> Accendi anche i domini che dopo questo hanno una categoria o un luogo</label>
         </p>
     </form>
 

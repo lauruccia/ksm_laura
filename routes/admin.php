@@ -219,6 +219,7 @@ Route::middleware(['auth', 'admin', 'admin.2fa'])
             Route::resource('domini', AdminDomainController::class)
                 ->parameters(['domini' => 'domain'])->names('domains');
             Route::patch('/domini-in-blocco', [AdminDomainController::class, 'bulk'])->name('domains.bulk');
+            Route::post('/domini-accendi-pronti', [AdminDomainController::class, 'activateReady'])->name('domains.activate_ready');
             // Categorie e luogo assegnati a molti domini insieme: anteprima prima di applicare.
             Route::get('/domini-categorie', [AdminDomainCategoryController::class, 'index'])->name('domains.categories');
             Route::get('/domini-categorie/suggerimenti', [AdminDomainCategoryController::class, 'suggest'])->name('domains.categories.suggest');

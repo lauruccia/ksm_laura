@@ -31,6 +31,17 @@
         </span>
     </div>
 
+    @if (! empty($filterTabs))
+        <nav class="ksm-filtertabs" aria-label="Filtra l'elenco">
+            @foreach ($filterTabs as $tab)
+                <a href="{{ route($routePrefix.'.index', array_filter(array_merge(request()->except([$tab['param'], 'page']), [$tab['param'] => $tab['value']]), fn ($v) => filled($v))) }}"
+                   @class(['ksm-filtertab', 'is-active' => (string) request($tab['param'], '') === $tab['value'], 'ksm-filtertab--warn' => ($tab['tone'] ?? '') === 'warn'])>
+                    {{ $tab['label'] }} <strong>{{ number_format($tab['count'], 0, ',', '.') }}</strong>
+                </a>
+            @endforeach
+        </nav>
+    @endif
+
     @if ($bulk && $records->isNotEmpty())
         @include('partials.bulk-bar', [
             'action' => route($routePrefix.'.bulk'),
@@ -57,7 +68,7 @@
             </thead>
             <tbody>
             @forelse ($records as $record)
-                <tr>
+                <tr @class([$record->row_class ?? null])>
                     @if ($bulk)
                         <td class="ksm-bulk__cell">
                             <input type="checkbox" name="ids[]" value="{{ $record->getKey() }}" form="bulk" data-bulk-item
