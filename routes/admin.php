@@ -232,6 +232,8 @@ Route::middleware(['auth', 'admin', 'admin.2fa'])
             Route::resource('nomi-dominio', AdminDomainNameController::class)
                 ->parameters(['nomi-dominio' => 'domain_name'])->names('domain_names');
             Route::patch('/nomi-dominio-in-blocco', [AdminDomainNameController::class, 'bulk'])->name('domain_names.bulk');
+            Route::get('/nomi-dominio-controllo', [AdminDomainNameController::class, 'pointCheck'])->name('domain_names.point_check');
+            Route::post('/nomi-dominio-controllo', [AdminDomainNameController::class, 'pointConfirm'])->name('domain_names.point_confirm');
             Route::patch('/domini/{domain}/verifica', [AdminDomainController::class, 'check'])
                 ->name('domains.check');
             // Server e pannello dell'hosting: cambiarli sposta tutti i domini, quindi servono le impostazioni.

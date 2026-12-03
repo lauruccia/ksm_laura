@@ -10,15 +10,26 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\DomainNameList;
 use App\Support\Domains\CategoryAssignment;
+use App\Support\Domains\DnsResolver;
 use App\Support\Punycode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
+use Tests\Support\FakeDnsResolver;
 use Tests\TestCase;
 
 /** Aggiunta dei nomi da Serverplan e SupportHost, e categorie assegnate in blocco ai domini. */
 class DomainImportAndCategoriesTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Niente DNS vero nei test: ogni dominio risulta libero.
+        $this->app->instance(DnsResolver::class, new FakeDnsResolver);
+    }
 
     private function admin(): User
     {
@@ -316,9 +327,11 @@ CSV;
         DomainName::create(['name' => 'pizzerie.it']);
         Domain::create(['name' => 'Estraneo', 'domain' => 'estraneo.it', 'is_active' => false]);
 
-        $redirect = $this->actingAs($this->admin())->patch(route('admin.domain_names.bulk'), [
+        $check = $this->actingAs($this->admin())->patch(route('admin.domain_names.bulk'), [
             'action' => 'point_assign', 'scope' => 'selected', 'ids' => [$pub->id],
         ])->assertRedirect();
+        $token = (string) Str::after($check->headers->get('Location'), 's=');
+        $redirect = $this->actingAs($this->admin())->post(route('admin.domain_names.point_confirm'), ['token' => $token])->assertRedirect();
 
         $this->assertDatabaseHas('domains', ['domain' => 'pub.it', 'is_active' => false]);
         $this->assertDatabaseMissing('domains', ['domain' => 'pizzerie.it']);

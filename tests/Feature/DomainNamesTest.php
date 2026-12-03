@@ -7,13 +7,25 @@ use App\Models\DomainName;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\DomainNameList;
+use App\Support\Domains\DnsResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Tests\Support\FakeDnsResolver;
 use Tests\TestCase;
 
 /** Pagina pubblica dei nomi a dominio e loro gestione in amministrazione. */
 class DomainNamesTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Niente DNS vero nei test: ogni dominio risulta libero.
+        $this->app->instance(DnsResolver::class, new FakeDnsResolver);
+    }
 
     private function admin(): User
     {
@@ -148,6 +160,18 @@ class DomainNamesTest extends TestCase
         $this->get(route('admin.domain_names.index'))->assertRedirect();
     }
 
+    /** Il puntamento passa dalla pagina di controllo: la apre e conferma, saltando i nomi indicati. */
+    private function pointThroughCheck(TestResponse $bulk, array $skip = []): TestResponse
+    {
+        $location = $bulk->assertRedirect()->headers->get('Location');
+        $this->assertStringContainsString('nomi-dominio-controllo', $location);
+        $token = (string) Str::after($location, 's=');
+
+        $this->actingAs($this->admin())->get($location)->assertOk();
+
+        return $this->actingAs($this->admin())->post(route('admin.domain_names.point_confirm'), ['token' => $token, 'skip' => $skip]);
+    }
+
     public function test_punta_a_ksm_crea_i_domini_non_attivi_senza_doppioni(): void
     {
         $this->seedNames();
@@ -155,11 +179,11 @@ class DomainNamesTest extends TestCase
         $pizzerie = DomainName::where('name', 'pizzerie.it')->firstOrFail();
         Domain::create(['name' => 'Pizzerie', 'domain' => 'pizzerie.it']);
 
-        $this->actingAs($this->admin())->patch(route('admin.domain_names.bulk'), [
+        $this->pointThroughCheck($this->actingAs($this->admin())->patch(route('admin.domain_names.bulk'), [
             'action' => 'point',
             'scope' => 'selected',
             'ids' => [$pub->id, $pizzerie->id],
-        ])->assertRedirect()->assertSessionHas('success');
+        ]))->assertRedirect()->assertSessionHas('success');
 
         $domain = Domain::where('domain', 'pub.it')->firstOrFail();
         $this->assertFalse($domain->is_active);
@@ -172,11 +196,11 @@ class DomainNamesTest extends TestCase
     {
         $this->seedNames();
 
-        $this->actingAs($this->admin())->patch(route('admin.domain_names.bulk'), [
+        $this->pointThroughCheck($this->actingAs($this->admin())->patch(route('admin.domain_names.bulk'), [
             'action' => 'point',
             'scope' => 'all',
             'cerca' => 'kosher',
-        ])->assertRedirect();
+        ]))->assertRedirect();
 
         $this->assertSame(['ristorantikosher.com'], Domain::pluck('domain')->all());
     }

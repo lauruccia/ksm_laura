@@ -6,12 +6,16 @@ use App\Models\Domain;
 use App\Models\DomainName;
 use App\Support\BulkSelection;
 use App\Support\DomainNameList;
+use App\Support\Domains\DomainLocator;
+use App\Support\Domains\HostingServers;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /** Nomi a dominio del portafoglio KSM: elenco, modifica e aggiunta in blocco. */
@@ -84,37 +88,115 @@ class AdminDomainNameController extends AdminResourceController
             return back()->with('success', trans_choice(':count elemento eliminato.|:count elementi eliminati.', $count));
         }
 
+        // Prima di puntare si guarda dove sono oggi: un dominio gia' in uso su un altro
+        // server non va spostato per sbaglio. Si decide nella pagina del controllo.
+        $token = Str::random(24);
+        Cache::put(self::POINT_KEY.$token, [
+            'action' => $request->input('action'),
+            'names' => (clone $query)->pluck('name')->all(),
+        ], now()->addHours(2));
+
+        return redirect()->route('admin.domain_names.point_check', ['s' => $token]);
+    }
+
+    /** Chiave della scelta in attesa del controllo. */
+    private const POINT_KEY = 'domain-point:';
+
+    /** Quanto puo' durare, al massimo, una pagina di controlli DNS. */
+    private const CHECK_SECONDS = 20;
+
+    /**
+     * Mostra dove punta ogni nome scelto, con un consiglio. Gli esiti restano in
+     * cache: se i nomi sono tanti e il tempo finisce, basta ricaricare per
+     * proseguire da dove si era arrivati.
+     */
+    public function pointCheck(Request $request, DomainLocator $locator): View|RedirectResponse
+    {
+        $token = (string) $request->query('s');
+        $pending = Cache::get(self::POINT_KEY.$token);
+
+        if (! $pending) {
+            return redirect()->route('admin.domain_names.index')->with('error', 'La scelta è scaduta: seleziona di nuovo i nomi.');
+        }
+
+        $present = Domain::query()->whereIn('domain', $pending['names'])->pluck('domain')->flip();
+        $deadline = microtime(true) + self::CHECK_SECONDS;
+        $rows = [];
+        $unchecked = 0;
+
+        foreach ($pending['names'] as $name) {
+            if ($present->has($name)) {
+                $rows[] = ['name' => $name, 'present' => true, 'location' => null];
+
+                continue;
+            }
+
+            $location = Cache::get('domain-location:'.$name);
+
+            if (! $location && microtime(true) < $deadline) {
+                $location = $locator->locate($name);
+                Cache::put('domain-location:'.$name, $location, now()->addHours(6));
+            }
+
+            $unchecked += $location ? 0 : 1;
+            $rows[] = ['name' => $name, 'present' => false, 'location' => $location];
+        }
+
+        return view('admin.domain-names.point-check', [
+            'title' => 'Controllo prima di puntare',
+            'token' => $token,
+            'action' => $pending['action'],
+            'rows' => $rows,
+            'unchecked' => $unchecked,
+            'servers' => HostingServers::all(),
+        ]);
+    }
+
+    /** Crea in Domini i nomi controllati, tranne quelli saltati. */
+    public function pointConfirm(Request $request): RedirectResponse
+    {
+        $request->validate(['token' => ['required', 'string'], 'skip' => ['nullable', 'array'], 'skip.*' => ['string', 'max:190']]);
+
+        $token = (string) $request->input('token');
+        $pending = Cache::get(self::POINT_KEY.$token);
+
+        if (! $pending) {
+            return redirect()->route('admin.domain_names.index')->with('error', 'La scelta è scaduta: seleziona di nuovo i nomi.');
+        }
+
+        $skipped = array_values(array_intersect($pending['names'], (array) $request->input('skip', [])));
+        $names = array_values(array_diff($pending['names'], $skipped));
+
         $created = 0;
         $already = 0;
-        $names = $request->input('action') === 'point_assign' ? (clone $query)->pluck('name')->all() : [];
+        $existing = Domain::query()->whereIn('domain', $names)->pluck('domain')->flip();
 
-        $query->chunkById(100, function ($names) use (&$created, &$already) {
-            $existing = Domain::query()->whereIn('domain', $names->pluck('name'))->pluck('domain')->all();
+        foreach ($names as $name) {
+            if ($existing->has($name)) {
+                $already++;
 
-            foreach ($names as $name) {
-                if (in_array($name->name, $existing, true)) {
-                    $already++;
-
-                    continue;
-                }
-
-                Domain::create(['name' => $name->name, 'domain' => $name->name, 'is_active' => false]);
-                $created++;
+                continue;
             }
-        });
+
+            Domain::create(['name' => $name, 'domain' => $name, 'is_active' => false]);
+            $created++;
+        }
+
+        Cache::forget(self::POINT_KEY.$token);
 
         $message = trans_choice(':count dominio creato in Domini|:count domini creati in Domini', $created)
             .($created ? ' (non attivi: scegli la categoria e attivali da lì)' : '').'; '
-            .trans_choice(':count già presente|:count già presenti', $already).'.';
+            .trans_choice(':count già presente|:count già presenti', $already)
+            .($skipped ? '; '.trans_choice(':count saltato perché già in uso altrove|:count saltati perché già in uso altrove', count($skipped)) : '').'.';
 
         // "Punta e proponi": si passa subito ai suggerimenti per i domini appena scelti.
-        if ($request->input('action') === 'point_assign') {
-            $token = AdminDomainCategoryController::rememberSelection(Domain::query()->whereIn('domain', $names)->pluck('id')->all());
+        if ($pending['action'] === 'point_assign') {
+            $selection = AdminDomainCategoryController::rememberSelection(Domain::query()->whereIn('domain', $names)->pluck('id')->all());
 
-            return redirect()->route('admin.domains.categories.suggest', ['s' => $token])->with('success', $message);
+            return redirect()->route('admin.domains.categories.suggest', ['s' => $selection])->with('success', $message);
         }
 
-        return back()->with('success', $message);
+        return redirect()->route('admin.domain_names.index')->with('success', $message);
     }
 
     protected function rules(Request $request, ?Model $record = null): array

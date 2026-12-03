@@ -107,6 +107,18 @@ return [
     ],
 
     /*
+     * I server di Laura: servono a capire dove punta un dominio prima di
+     * puntarlo a KSM (nome, IP e pannello WHM). "ksm" indica quello che
+     * ospita l'app, se KSM_SERVER_IPS non e' impostato.
+     */
+    'servers' => [
+        ['name' => 'Gruppo Kosmos', 'ip' => '86.107.33.88', 'whm' => 'https://gruppokosmos.it:2087/', 'ksm' => true],
+        ['name' => 'KosmoPay', 'ip' => '86.107.37.22', 'whm' => 'https://kosmopay.it:2087/'],
+        ['name' => 'Kosmolab', 'ip' => '86.107.37.50', 'whm' => 'https://whm.kosmolab.it/'],
+        ['name' => 'SupportHost (stella)', 'ip' => '5.9.104.78', 'whm' => 'https://stella.svrsh.com:2087/'],
+    ],
+
+    /*
      * Il pannello cPanel dell'account che ospita l'app. Con un token, ogni
      * dominio della rete e ogni dominio proprio di un'azienda viene
      * aggiunto da solo come dominio aggiuntivo con la cartella dell'app:
