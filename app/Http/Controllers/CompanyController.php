@@ -10,6 +10,7 @@ use App\Support\CompanyDirectory;
 use App\Support\CompanySeo;
 use App\Support\DirectoryMenu;
 use App\Support\PlanCapabilities;
+use App\Support\SiteTemplate;
 use App\Support\TenantContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -121,7 +122,7 @@ class CompanyController extends Controller
         // Biglietto e anagrafica non hanno una pagina: esistono solo in directory.
         abort_unless($company->is_active && $company->hasPage() && $tenant->scope()->allowsCompany($company), 404);
 
-        $company->load(['category', 'plan'])->loadAvg('reviews', 'rating')->loadCount('reviews');
+        $company->load(['category.parent.parent', 'plan'])->loadAvg('reviews', 'rating')->loadCount('reviews');
 
         $products = null;
 
@@ -133,8 +134,12 @@ class CompanyController extends Controller
 
         $city = trim((string) $company->city, " \t-–—./");
 
-        return view('pages.companies.show', [
+        $template = SiteTemplate::for($company);
+
+        return view(SiteTemplate::view($template), [
             'company' => $company,
+            'template' => $template,
+            'accent' => SiteTemplate::color($company, $template),
             'noindex' => $seo->noindex($company),
             'schemaType' => $seo->schemaType($company),
             'landingUrls' => $seo->landingUrls($company, $city !== '' ? $city : null),

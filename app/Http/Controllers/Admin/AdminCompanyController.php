@@ -25,6 +25,7 @@ use App\Support\Domains\NoHostingPanel;
 use App\Support\Images\ImageStore;
 use App\Support\Maps\CompanyLocation;
 use App\Support\RichText;
+use App\Support\SiteTemplate;
 use App\Support\Sites\HostDirectory;
 use App\Support\WorkingHours;
 use Illuminate\Contracts\View\View;
@@ -338,6 +339,9 @@ class AdminCompanyController extends Controller
             'password' => [$company ? 'nullable' : 'required', 'confirmed', Password::defaults()],
             'plan_id' => ['nullable', 'exists:plans,id'],
             'category_id' => ['nullable', 'exists:company_categories,id'],
+            'site_template' => ['nullable', Rule::in(array_keys(SiteTemplate::choices()))],
+            'site_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'site_color_default' => ['nullable', 'boolean'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'website' => ['nullable', 'url', 'max:255'],
@@ -395,6 +399,9 @@ class AdminCompanyController extends Controller
             'address', 'city', 'region', 'company_location',
         ]) + [
             'company_description' => RichText::clean($data['company_description'] ?? null),
+            'site_template' => ($data['site_template'] ?? null) ?: null,
+            // Il selettore colore invia sempre un valore: "colore del modello" lo mette da parte.
+            'site_color' => ! empty($data['site_color_default']) ? null : (($data['site_color'] ?? null) ?: null),
             'is_active' => (bool) ($data['is_active'] ?? false),
             'working_hours' => WorkingHours::normalize($data['working_hours'] ?? null) ?: null,
         ];
@@ -522,6 +529,7 @@ class AdminCompanyController extends Controller
             'categories' => CategoryTree::of(CompanyCategory::class)->labels(),
             'networkDomains' => Domain::query()->orderBy('domain')->pluck('domain', 'id'),
             'days' => WorkingHours::DAYS,
+            'siteTemplates' => SiteTemplate::choices(),
             'galleryMax' => self::GALLERY_MAX,
             'subscription' => $company->exists ? $company->activeSubscription() : null,
             // Il periodo scelto e non ancora incassato: senza, il modulo

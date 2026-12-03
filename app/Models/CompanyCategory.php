@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CompanyCategory extends Model
 {
-    protected $fillable = ['name', 'slug', 'parent_id', 'description', 'icon'];
+    protected $fillable = ['name', 'slug', 'parent_id', 'description', 'icon', 'site_template'];
 
     /** Una categoria cambiata rende vecchio l'albero gia' letto in questa richiesta. */
     protected static function booted(): void

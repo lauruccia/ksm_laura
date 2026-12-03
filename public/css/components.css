@@ -690,6 +690,16 @@
 .ksm-richtext > :first-child { margin-top: 0; }
 .ksm-richtext > :last-child { margin-bottom: 0; }
 .ksm-richtext a { text-decoration: underline; }
+.ksm-richtext h2, .ksm-richtext h3, .ksm-richtext h4 { margin: 1.4em 0 .5em; line-height: 1.25; }
+.ksm-richtext h2 { font-size: 1.35rem; }
+.ksm-richtext h3 { font-size: 1.15rem; }
+.ksm-richtext h4 { font-size: 1rem; }
+.ksm-richtext ul, .ksm-richtext ol { padding-left: 1.4em; }
+.ksm-richtext blockquote { margin: 1.2em 0; padding: 4px 18px; border-left: 4px solid var(--ksm-accent); color: var(--ksm-body); }
+.ksm-richtext hr { margin: 1.6em 0; border: 0; border-top: 1px solid var(--ksm-line); }
+.ksm-richtext table { width: 100%; margin: 1.2em 0; border-collapse: collapse; display: block; overflow-x: auto; }
+.ksm-richtext th, .ksm-richtext td { padding: 8px 12px; border: 1px solid var(--ksm-line); text-align: left; vertical-align: top; }
+.ksm-richtext th { background: var(--ksm-line-soft); color: var(--ksm-ink); }
 
 /* ============ Paginazione ============ */
 .ksm-pagination {

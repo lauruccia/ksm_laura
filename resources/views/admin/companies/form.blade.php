@@ -118,6 +118,35 @@
                     </select>
                     @error('category_id')<span class="ksm-error">{{ $message }}</span>@enderror
                 </div>
+
+                <div class="ksm-field">
+                    <label class="ksm-label" for="site_template">Modello del sito</label>
+                    <select class="ksm-select" id="site_template" name="site_template">
+                        <option value="">Automatico (dalla categoria)</option>
+                        @foreach ($siteTemplates as $key => $label)
+                            <option value="{{ $key }}" @selected(old('site_template', $company->site_template) === $key)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <small class="ksm-muted">Automatico: lo decide la categoria dell'azienda. Qui si cambia solo per questa azienda.</small>
+                    @error('site_template')<span class="ksm-error">{{ $message }}</span>@enderror
+                </div>
+
+                <div class="ksm-field">
+                    <label class="ksm-label" for="site_color">Colore principale del sito</label>
+                    @php($hasColor = preg_match('/^#[0-9a-fA-F]{6}$/', (string) old('site_color', $company->site_color)) === 1)
+                    <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap;">
+                        <input id="site_color" name="site_color" type="color" style="width: 56px; height: 40px; padding: 2px;"
+                               oninput="this.form.site_color_default.checked = false"
+                               value="{{ $hasColor ? old('site_color', $company->site_color) : '#9E2A1B' }}">
+                        <label style="display: flex; gap: 8px; align-items: center;">
+                            <input type="checkbox" name="site_color_default" value="1"
+                                   @checked(old('site_color_default', ! $hasColor))>
+                            Usa il colore del modello
+                        </label>
+                    </div>
+                    <small class="ksm-muted">Cambia pulsanti, link e dettagli del sito. Per scegliere un colore togli la spunta.</small>
+                    @error('site_color')<span class="ksm-error">{{ $message }}</span>@enderror
+                </div>
             </div>
         </section>
 

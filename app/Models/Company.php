@@ -24,7 +24,7 @@ class Company extends Model
         'address', 'city', 'region', 'website', 'phone', 'email', 'banner', 'logo',
         'working_hours', 'offer_gallery', 'company_description', 'company_location',
         'personal_page', 'is_active', 'base_shipping_rate', 'per_kg_rate',
-        'latitude', 'longitude',
+        'latitude', 'longitude', 'site_template', 'site_color',
     ];
 
     protected $casts = [

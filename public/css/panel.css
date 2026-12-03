@@ -1938,3 +1938,32 @@ body:not(:has([data-bulk])) [data-bulk-page] { visibility: hidden; }
 .ksm-filtertab--danger:not(.is-active) { background: #FDECEC; border-color: #F0B4B8; }
 .ksm-table tr.is-lost td { background: #FDECEC; }
 .ksm-table tr.is-lost td:first-child { box-shadow: inset 4px 0 0 #D64550; }
+
+/* Editor delle descrizioni (Jodit): stessi colori e raggi del pannello ----- */
+
+.jodit-container:not(.jodit_inline) {
+    border: 1px solid var(--ksm-line);
+    border-radius: var(--ksm-radius);
+    overflow: hidden;
+    font-family: var(--ksm-font);
+}
+
+.jodit-container:not(.jodit_inline):focus-within {
+    border-color: var(--ksm-accent);
+    box-shadow: 0 0 0 3px var(--ksm-accent-soft);
+}
+
+.jodit-container .jodit-toolbar__box:not(:empty) {
+    border-bottom: 1px solid var(--ksm-line);
+    background: var(--ksm-line-soft);
+}
+
+.jodit-container .jodit-status-bar { border-top: 1px solid var(--ksm-line); background: var(--ksm-line-soft); }
+
+.jodit-wysiwyg { color: var(--ksm-ink); line-height: 1.65; }
+.jodit-wysiwyg h2 { font-size: 1.35rem; }
+.jodit-wysiwyg h3 { font-size: 1.15rem; }
+.jodit-wysiwyg h4 { font-size: 1rem; }
+.jodit-wysiwyg table { border-collapse: collapse; width: 100%; }
+.jodit-wysiwyg td, .jodit-wysiwyg th { border: 1px solid var(--ksm-line); padding: 8px 10px; }
+.jodit-wysiwyg blockquote { margin: 1em 0; padding: 4px 16px; border-left: 4px solid var(--ksm-accent); color: var(--ksm-body); }

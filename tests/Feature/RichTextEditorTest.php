@@ -109,4 +109,35 @@ class RichTextEditorTest extends TestCase
 
         $this->assertSame("Prodotti tipici\nda Tropea", $this->company->fresh()->company_description);
     }
+
+    public function test_titoli_e_tabelle_dell_editor_restano_ma_gli_stili_no(): void
+    {
+        $this->actingAs($this->vendor)
+            ->put(route('vendor.profile.update'), [
+                'name' => 'Calabria Sapori',
+                'company_description' => '<h2 style="position:fixed">Chi siamo</h2><table style="width:100%"><tbody><tr><td colspan="2" onclick="x()">Orari</td></tr></tbody></table><hr><img src=x>',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $description = $this->company->fresh()->company_description;
+
+        $this->assertStringContainsString('<h2>Chi siamo</h2>', $description);
+        $this->assertStringContainsString('<td colspan="2">Orari</td>', $description);
+        $this->assertStringContainsString('<hr', $description);
+        $this->assertStringNotContainsString('style=', $description);
+        $this->assertStringNotContainsString('onclick', $description);
+        $this->assertStringNotContainsString('<img', $description);
+    }
+
+    public function test_l_editor_vuoto_non_salva_una_descrizione(): void
+    {
+        $this->actingAs($this->vendor)
+            ->put(route('vendor.profile.update'), [
+                'name' => 'Calabria Sapori',
+                'company_description' => '<p><br></p>',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertNull($this->company->fresh()->company_description);
+    }
 }

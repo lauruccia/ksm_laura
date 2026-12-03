@@ -12,7 +12,8 @@ use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
  * Il sito originale salvava le descrizioni in HTML, dall'editor; quelle
  * nuove arrivano da una casella di testo. Il testo semplice va a capo dove
  * l'azienda e' andata a capo. L'HTML passa da un filtro che tiene solo la
- * formattazione: niente script, stili, immagini o attributi con codice.
+ * formattazione (titoli, elenchi, tabelle, collegamenti): niente script,
+ * stili, immagini o attributi con codice.
  */
 final class RichText
 {
@@ -43,7 +44,17 @@ final class RichText
             return null;
         }
 
-        return self::isHtml($text) ? self::sanitizer()->sanitize($text) : $text;
+        if (! self::isHtml($text)) {
+            return $text;
+        }
+
+        $clean = self::sanitizer()->sanitize($text);
+
+        // L'editor vuoto lascia "<p><br></p>": e' nessuna descrizione, non una vuota.
+        $hasContent = trim(html_entity_decode(strip_tags($clean), ENT_QUOTES | ENT_HTML5, 'UTF-8'), " \t\n\r\0\x0B\xC2\xA0") !== ''
+            || preg_match('/<(hr|table)\b/i', $clean) === 1;
+
+        return $hasContent ? $clean : null;
     }
 
     /** HTML solo se ci sono tag veri: "prezzi < 20" resta testo, e intero. */
@@ -70,6 +81,20 @@ final class RichText
                 ->allowElement('h3')
                 ->allowElement('h4')
                 ->allowElement('blockquote')
+                ->allowElement('s')
+                ->allowElement('strike')
+                ->allowElement('del')
+                ->allowElement('sub')
+                ->allowElement('sup')
+                ->allowElement('hr')
+                ->allowElement('table')
+                ->allowElement('caption')
+                ->allowElement('thead')
+                ->allowElement('tbody')
+                ->allowElement('tfoot')
+                ->allowElement('tr')
+                ->allowElement('th', ['colspan', 'rowspan', 'scope'])
+                ->allowElement('td', ['colspan', 'rowspan'])
                 ->allowElement('a', ['href', 'title'])
                 // Contenitori dell'editor: via il tag, resta il testo.
                 ->blockElement('div')
