@@ -47,7 +47,8 @@
             'noun' => 'aziende',
             'nounOne' => 'azienda',
             'feminine' => true,
-            'actions' => ['activate' => 'Accendi', 'deactivate' => 'Spegni', 'delete' => 'Elimina'],
+            'actions' => ['activate' => 'Accendi', 'deactivate' => 'Spegni', 'assign_plan' => 'Assegna piano e accendi', 'delete' => 'Elimina'],
+            'plans' => $plans,
             'onlySelected' => ['delete'],
         ])
     @endif

@@ -89,7 +89,11 @@ class AdminCompanyController extends Controller
     }
 
     /**
-     * Accende, spegne o elimina piu' aziende insieme.
+     * Accende, spegne, elimina o assegna un piano a piu' aziende insieme.
+     *
+     * Assegnare il piano apre un abbonamento attivo per ognuna (come dalla
+     * scheda azienda) e la accende: serve a dare un piano base alle
+     * anagrafiche importate, che altrimenti restano fuori dalla directory.
      *
      * Eliminare vale solo sulle righe spuntate: un'azienda si porta via
      * prodotti, abbonamenti e pagina, e "tutti i risultati" possono essere
@@ -98,8 +102,9 @@ class AdminCompanyController extends Controller
     public function bulk(Request $request): RedirectResponse
     {
         $request->validate(
-            BulkSelection::rules(['activate', 'deactivate', 'delete'], onlySelected: ['delete']),
-            BulkSelection::messages()
+            BulkSelection::rules(['activate', 'deactivate', 'assign_plan', 'delete'], onlySelected: ['delete'])
+                + ['plan_id' => ['required_if:action,assign_plan', 'nullable', 'integer', 'exists:plans,id']],
+            BulkSelection::messages() + ['plan_id.required_if' => __('Scegli il piano da assegnare.')]
         );
 
         $query = BulkSelection::query($request, Company::query(), $this->filters(...));
@@ -107,6 +112,7 @@ class AdminCompanyController extends Controller
         $message = match ($request->input('action')) {
             'activate' => trans_choice(':count azienda accesa.|:count aziende accese.', $query->update(['is_active' => true])),
             'deactivate' => trans_choice(':count azienda spenta.|:count aziende spente.', $query->update(['is_active' => false])),
+            'assign_plan' => $this->assignPlan($query, Plan::findOrFail($request->integer('plan_id'))),
             'delete' => trans_choice(':count azienda eliminata.|:count aziende eliminate.', BulkSelection::deleteEach($query)),
         };
 
@@ -114,6 +120,62 @@ class AdminCompanyController extends Controller
         HostDirectory::forget();
 
         return back()->with('success', $message);
+    }
+
+    /**
+     * Piano e abbonamento attivo a tutte le aziende scelte, a blocchi di mille.
+     *
+     * Niente giro per azienda come `SubscriptionActivator::assign()`: con
+     * decine di migliaia di righe sarebbero milioni di query. Qui si fanno
+     * le stesse cose, ma con un'insert e un update per blocco: chiude gli
+     * altri periodi attivi, apre quello nuovo (senza incasso, come
+     * l'assegnazione dalla scheda), allinea `plan_id` e accende l'azienda.
+     * Chi ha gia' quel piano si salta.
+     */
+    private function assignPlan(Builder $query, Plan $plan): string
+    {
+        set_time_limit(0);
+
+        $assigned = 0;
+        $now = now();
+
+        $query
+            ->where(fn ($q) => $q->whereNull('plan_id')->orWhere('plan_id', '!=', $plan->id))
+            ->chunkById(1000, function ($companies) use ($plan, $now, &$assigned) {
+                $ids = $companies->pluck('id')->all();
+
+                DB::transaction(function () use ($ids, $plan, $now) {
+                    \App\Models\CompanySubscription::whereIn('company_id', $ids)
+                        ->where('status', \App\Models\CompanySubscription::ACTIVE)
+                        ->update(['status' => \App\Models\CompanySubscription::CANCELLED, 'cancelled_at' => $now]);
+
+                    \App\Models\CompanySubscription::insert(array_map(fn (int $id) => [
+                        'company_id' => $id,
+                        'plan_id' => $plan->id,
+                        'status' => \App\Models\CompanySubscription::ACTIVE,
+                        'payment_method' => 'admin',
+                        'price' => 0,
+                        'credit' => 0,
+                        'currency' => config('ksm.currency'),
+                        'starts_at' => $now,
+                        'ends_at' => $plan->endsFrom($now),
+                        'notes' => self::PLAN_NOTE,
+                        'send_reminders' => true,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ], $ids));
+
+                    Company::whereIn('id', $ids)->update(['plan_id' => $plan->id, 'is_active' => true]);
+                });
+
+                $assigned += count($ids);
+            }, 'companies.id', 'id');
+
+        return trans_choice(
+            ':count azienda ora ha il piano :plan ed e\' accesa.|:count aziende ora hanno il piano :plan e sono accese.',
+            $assigned,
+            ['plan' => $plan->name]
+        );
     }
 
     public function create(): View

@@ -62,6 +62,59 @@ class AdminBulkActionsTest extends TestCase
         $this->assertModelMissing($bar);
     }
 
+    public function test_assegnare_il_piano_in_blocco_apre_l_abbonamento_e_accende_le_aziende(): void
+    {
+        $plan = \App\Models\Plan::create([
+            'name' => 'Base', 'slug' => 'base', 'price' => 0, 'priority' => 10, 'duration_days' => 365, 'is_active' => true,
+        ]);
+
+        $spenta = $this->company('Bar Spento', active: false);
+        $altra = $this->company('Bar Altro', active: false);
+        $esclusa = $this->company('Ferramenta', active: false);
+
+        // Un'azienda con un abbonamento attivo: va chiuso, non duplicato.
+        $vecchio = \App\Models\CompanySubscription::create([
+            'company_id' => $altra->id, 'plan_id' => $plan->id, 'status' => \App\Models\CompanySubscription::ACTIVE,
+            'payment_method' => 'admin', 'price' => 0, 'credit' => 0, 'currency' => 'EUR', 'starts_at' => now()->subDay(),
+        ]);
+
+        $this->actingAs($this->admin)
+            ->patch(route('admin.companies.bulk'), ['action' => 'assign_plan', 'plan_id' => $plan->id, 'scope' => 'all', 'cerca' => 'Bar'])
+            ->assertSessionHas('success');
+
+        foreach ([$spenta, $altra] as $company) {
+            $company->refresh();
+            $this->assertTrue($company->is_active);
+            $this->assertSame($plan->id, $company->plan_id);
+            $this->assertSame(1, \App\Models\CompanySubscription::where('company_id', $company->id)
+                ->where('status', \App\Models\CompanySubscription::ACTIVE)->count());
+        }
+
+        // Fuori dal filtro non si tocca niente.
+        $this->assertFalse($esclusa->fresh()->is_active);
+        $this->assertNull($esclusa->fresh()->plan_id);
+        $this->assertSame(0, \App\Models\CompanySubscription::where('company_id', $esclusa->id)->count());
+
+        // Il vecchio periodo attivo e' stato chiuso.
+        $this->assertSame(\App\Models\CompanySubscription::CANCELLED, $vecchio->fresh()->status);
+
+        // Una seconda volta le aziende che hanno gia' quel piano si saltano.
+        $this->patch(route('admin.companies.bulk'), ['action' => 'assign_plan', 'plan_id' => $plan->id, 'scope' => 'all', 'cerca' => 'Bar'])
+            ->assertSessionHas('success');
+        $this->assertSame(1, \App\Models\CompanySubscription::where('company_id', $spenta->id)->count());
+    }
+
+    public function test_senza_il_piano_l_assegnazione_in_blocco_non_parte(): void
+    {
+        $company = $this->company('Bar Centrale', active: false);
+
+        $this->actingAs($this->admin)
+            ->patch(route('admin.companies.bulk'), ['action' => 'assign_plan', 'ids' => [$company->id]])
+            ->assertSessionHasErrors('plan_id');
+
+        $this->assertFalse($company->fresh()->is_active);
+    }
+
     public function test_gli_utenti_in_blocco_lasciano_fuori_se_stessi_e_chi_ha_un_azienda(): void
     {
         $company = $this->company('Caseificio');

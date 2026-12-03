@@ -6,7 +6,7 @@
     $feminine (true per aziende, pagine: "Nessuna azienda selezionata"),
     $percentSteps (quote KMoney, se c'e' l'azione "kmoney"), $statuses
     (valore => etichetta, se c'e' l'azione "status"), $categories e $brands
-    (id => nome, se ci sono le azioni "category" e "brand"; "company" ha un campo col nome), $onlySelected (azioni
+    (id => nome, se ci sono le azioni "category" e "brand"; "company" ha un campo col nome), $plans (id => nome, se c'e' l'azione "assign_plan"), $onlySelected (azioni
     che non valgono su "tutti i risultati", come eliminare). Le caselle delle righe si
     legano con form="bulk" name="ids[]" data-bulk-item; quella in testa
     alla tabella ha data-bulk-page. Vedi public/js/bulk.js.
@@ -92,6 +92,16 @@
                 {{-- Con ricerca: con migliaia di aziende un menu renderebbe la pagina lentissima. --}}
                 <x-company-picker id-name="company_id" text-name="company_name" placeholder="Scegli l'azienda…"
                                   label="Azienda a cui spostare i prodotti" data-bulk-extra="company" />
+            @endisset
+
+            @isset($actions['assign_plan'])
+                <label class="ksm-sr-only" for="bulk_plan">Piano</label>
+                <select class="ksm-select" id="bulk_plan" name="plan_id" data-bulk-extra="assign_plan">
+                    <option value="">Scegli il piano…</option>
+                    @foreach ($plans as $id => $name)
+                        <option value="{{ $id }}">{{ $name }}</option>
+                    @endforeach
+                </select>
             @endisset
 
             <button class="ksm-btn ksm-btn--primary ksm-btn--sm" type="submit" data-bulk-submit>Applica</button>
