@@ -178,7 +178,7 @@
                             </form>
                             <a class="ksm-btn ksm-btn--primary ksm-btn--sm" href="{{ route('admin.domains.edit', $domain) }}">Modifica</a>
                             <form method="POST" action="{{ route('admin.domains.destroy', $domain) }}"
-                                  onsubmit="return confirm('Eliminare {{ $domain->domain }}? Viene tolto anche dal server.');">
+                                  onsubmit="return confirm({{ \Illuminate\Support\Js::from('Eliminare '.$domain->domain.'? Viene tolto anche dal server.'.($domain->in_showcase ? ' Resta però in Nomi a dominio, nella vetrina pubblica.' : '')) }});">
                                 @csrf @method('DELETE')
                                 <button class="ksm-btn ksm-btn--ghost ksm-btn--sm ksm-domains-table__delete" type="submit" title="Elimina" aria-label="Elimina {{ $domain->domain }}">Elimina</button>
                             </form>

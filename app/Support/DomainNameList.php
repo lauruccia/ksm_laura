@@ -105,12 +105,13 @@ final class DomainNameList
      * presentazione, per esempio) si ignorano; le altre che non sono domini
      * validi finiscono fra gli scarti.
      *
-     * @return array{valid: array<string, string>, invalid: list<string>}
+     * @return array{valid: array<string, string>, invalid: list<string>, repeated: int}
      */
     public static function parse(string $text): array
     {
         $valid = [];
         $invalid = [];
+        $repeated = 0;
 
         foreach (preg_split('/[\s,;]+/', $text, -1, PREG_SPLIT_NO_EMPTY) as $token) {
             $core = trim(preg_replace('/\(.*$/', '', $token), " \t.,;:");
@@ -124,11 +125,12 @@ final class DomainNameList
             if ($host === null) {
                 $invalid[] = $token;
             } else {
+                $repeated += isset($valid[$host]) ? 1 : 0;
                 $valid[$host] = $host;
             }
         }
 
-        return ['valid' => $valid, 'invalid' => $invalid];
+        return ['valid' => $valid, 'invalid' => $invalid, 'repeated' => $repeated];
     }
 
     /** Nomi dei provider: compaiono negli elenchi copiati dai portali ma non sono tuoi. */
@@ -211,6 +213,7 @@ final class DomainNameList
         if ($plain !== []) {
             $parsed = self::parse(implode("\n", $plain));
             $invalid = [...$invalid, ...$parsed['invalid']];
+            $duplicates += $parsed['repeated'];
 
             foreach ($parsed['valid'] as $host) {
                 self::accept($host, $valid, $skipped, $duplicates);

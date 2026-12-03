@@ -154,6 +154,33 @@ CSV;
         ];
     }
 
+    public function test_un_nome_gia_presente_viene_segnalato_per_nome_e_non_duplicato(): void
+    {
+        DomainName::create(['name' => 'iniezionediesel.com']);
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->post(route('admin.domain_names.import.store'), [
+            'elenco' => "iniezionediesel.com\nWWW.IniezioneDiesel.com\nnuovo.it\nnuovo.it",
+        ])->assertRedirect()->assertSessionHas('success', function (string $message) {
+            return str_contains($message, '1 nome aggiunto')
+                && str_contains($message, '1 già presente (iniezionediesel.com)')
+                && str_contains($message, 'ripetut');
+        });
+
+        $this->assertSame(1, DomainName::where('name', 'iniezionediesel.com')->count());
+        $this->assertSame(2, DomainName::count());
+    }
+
+    public function test_aggiungere_a_mano_un_nome_presente_dice_che_c_e_gia(): void
+    {
+        DomainName::create(['name' => 'pub.it']);
+
+        $this->actingAs($this->admin())->post(route('admin.domain_names.store'), ['name' => 'www.PUB.it'])
+            ->assertSessionHasErrors(['name' => 'Questo nome a dominio è già presente nell\'elenco: non lo aggiungo due volte.']);
+
+        $this->assertSame(1, DomainName::count());
+    }
+
     public function test_il_suggerimento_confronta_il_nome_con_categorie_e_luoghi(): void
     {
         $cat = $this->categories();

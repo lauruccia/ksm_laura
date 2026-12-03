@@ -1,7 +1,11 @@
-@if (session('success') || session('error') || $errors->any())
+@if (session('success') || session('warning') || session('error') || $errors->any())
     <div class="ksm-container" style="padding-top: 20px;">
         @if (session('success'))
             <div class="ksm-alert ksm-alert--success">{{ session('success') }}</div>
+        @endif
+
+        @if (session('warning'))
+            <div class="ksm-alert ksm-alert--warning">{{ session('warning') }}</div>
         @endif
 
         @if (session('error'))

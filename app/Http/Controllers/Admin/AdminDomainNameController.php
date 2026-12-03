@@ -7,6 +7,7 @@ use App\Models\DomainName;
 use App\Support\BulkSelection;
 use App\Support\DomainNameList;
 use App\Support\Domains\DomainLocator;
+use App\Support\Domains\DomainPairing;
 use App\Support\Domains\HostingServers;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -67,6 +68,10 @@ class AdminDomainNameController extends AdminResourceController
             $record->pointing = $domain === null
                 ? 'Non puntato'
                 : $domain->connectionLabel().($domain->is_active ? '' : ' (non attivo)');
+            // Prima di eliminare: se il nome è anche in Domini, la conferma lo dice.
+            $record->delete_confirm = $domain === null
+                ? null
+                : $record->name.' è anche in Domini e lì resta, puntato a KSM. Eliminare lo stesso da Nomi a dominio?';
             $record->row_class = match (true) {
                 $domain === null => 'is-unpointed',
                 ! $domain->is_active => 'is-pointed-off',
@@ -88,9 +93,11 @@ class AdminDomainNameController extends AdminResourceController
         $query = BulkSelection::query($request, DomainName::query(), $this->filters(...));
 
         if ($request->input('action') === 'delete') {
+            $stillPointed = DomainPairing::inDomains((clone $query)->pluck('name')->all());
             $count = BulkSelection::deleteEach($query);
 
-            return back()->with('success', trans_choice(':count elemento eliminato.|:count elementi eliminati.', $count));
+            return back()->with('success', trans_choice(':count elemento eliminato.|:count elementi eliminati.', $count))
+                ->with('warning', DomainPairing::warningAfterNameDelete($stillPointed));
         }
 
         // Prima di puntare si guarda dove sono oggi: un dominio gia' in uso su un altro
@@ -202,6 +209,23 @@ class AdminDomainNameController extends AdminResourceController
         }
 
         return redirect()->route('admin.domain_names.index')->with('success', $message);
+    }
+
+    /** Elimina il nome e, se è anche in Domini, lo ricorda: lì resta e continua a puntare a KSM. */
+    public function destroy(Request $request): RedirectResponse
+    {
+        $name = $this->record($request);
+        $stillPointed = DomainPairing::inDomains([$name->name]);
+        $name->delete();
+
+        return redirect()->route("$this->routePrefix.index")
+            ->with('success', __('Elemento eliminato.'))
+            ->with('warning', DomainPairing::warningAfterNameDelete($stillPointed));
+    }
+
+    protected function messages(): array
+    {
+        return ['name.unique' => 'Questo nome a dominio è già presente nell\'elenco: non lo aggiungo due volte.'];
     }
 
     protected function rules(Request $request, ?Model $record = null): array
@@ -323,19 +347,23 @@ class AdminDomainNameController extends AdminResourceController
         }
 
         return redirect()->route('admin.domain_names.index')
-            ->with('success', $this->importSummary(count($new), count($existing), $parsed));
+            ->with('success', $this->importSummary(count($new), $existing, $parsed));
     }
 
     /**
      * Il riepilogo dell'aggiunta: quanti nomi sono entrati, quanti c'erano già
      * e, per gli scarti, il motivo con i primi nomi di ogni gruppo.
      *
+     * @param  list<string>  $existing  nomi che c'erano già
      * @param  array{invalid: list<string>, skipped: list<array{host: string, reason: string}>, duplicates: int}  $parsed
      */
-    private function importSummary(int $added, int $existing, array $parsed): string
+    private function importSummary(int $added, array $existing, array $parsed): string
     {
+        sort($existing);
         $message = trans_choice(':count nome aggiunto|:count nomi aggiunti', $added).'; '
-            .trans_choice(':count già presente|:count già presenti', $existing);
+            .trans_choice(':count già presente|:count già presenti', count($existing))
+            // I nomi già presenti si elencano: non vengono toccati né duplicati.
+            .($existing ? ' ('.implode(', ', array_slice($existing, 0, 15)).(count($existing) > 15 ? ' e altri '.(count($existing) - 15) : '').')' : '');
 
         if ($parsed['duplicates'] > 0) {
             $message .= '; '.trans_choice(':count ripetuto nell\'elenco|:count ripetuti nell\'elenco', $parsed['duplicates']);

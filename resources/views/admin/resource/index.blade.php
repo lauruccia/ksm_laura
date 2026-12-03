@@ -98,7 +98,7 @@
                             @endforeach
                             <a class="ksm-btn ksm-btn--primary ksm-btn--sm" href="{{ route($routePrefix.'.edit', $record) }}">Modifica</a>
                             <form method="POST" action="{{ route($routePrefix.'.destroy', $record) }}"
-                                  onsubmit="return confirm('Eliminare questo elemento?');">
+                                  onsubmit="return confirm({{ \Illuminate\Support\Js::from($record->delete_confirm ?? 'Eliminare questo elemento?') }});">
                                 @csrf @method('DELETE')
                                 <button class="ksm-btn ksm-btn--ghost ksm-btn--sm" type="submit">Elimina</button>
                             </form>

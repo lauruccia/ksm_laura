@@ -494,6 +494,12 @@
     color: var(--ksm-danger);
 }
 
+.ksm-alert--warning {
+    background: #FFF4DC;
+    border-color: #F0C77A;
+    color: #7A4B00;
+}
+
 .ksm-alert--info {
     background: #EDF3F7;
     border-color: #CFE0EA;

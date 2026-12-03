@@ -14,6 +14,7 @@ use App\Support\BulkSelection;
 use App\Support\CategoryTree;
 use App\Support\Domains\CpanelHostingPanel;
 use App\Support\Domains\DomainConnectionChecker;
+use App\Support\Domains\DomainPairing;
 use App\Support\Domains\HostingPanel;
 use App\Support\Domains\HostName;
 use App\Support\Domains\NoHostingPanel;
@@ -105,6 +106,12 @@ class AdminDomainController extends AdminResourceController
             ->limit(3)
             ->get();
 
+        // Quali di questi domini sono anche in Nomi a dominio: la conferma di eliminazione lo dice.
+        $listed = array_flip(DomainPairing::inNames($records->pluck('domain')->all()));
+        foreach ($records as $record) {
+            $record->in_showcase = isset($listed[strtolower($record->domain)]);
+        }
+
         return view('admin.domains.index', [
             'records' => $records,
             'topErrors' => $topErrors,
@@ -164,9 +171,11 @@ class AdminDomainController extends AdminResourceController
         $action = $request->input('action');
 
         if ($action === 'delete') {
+            $stillListed = DomainPairing::inNames((clone $query)->pluck('domain')->all());
             $count = BulkSelection::deleteEach($query);
 
-            return back()->with('success', trans_choice(':count dominio eliminato.|:count domini eliminati.', $count));
+            return back()->with('success', trans_choice(':count dominio eliminato.|:count domini eliminati.', $count))
+                ->with('warning', DomainPairing::warningAfterDomainDelete($stillListed));
         }
 
         // Le categorie si scelgono in una pagina a parte, con l'elenco dei domini già pronto.
@@ -210,6 +219,18 @@ class AdminDomainController extends AdminResourceController
                 : ':count dominio messo in coda per la verifica: lo stato si aggiorna nei prossimi minuti.|:count domini messi in coda per la verifica: lo stato si aggiorna nei prossimi minuti.',
             $count
         ));
+    }
+
+    /** Elimina il dominio e, se il nome è anche in Nomi a dominio, lo ricorda: lì resta nella vetrina. */
+    public function destroy(Request $request): RedirectResponse
+    {
+        $domain = $this->record($request);
+        $stillListed = DomainPairing::inNames([$domain->domain]);
+        $domain->delete();
+
+        return redirect()->route('admin.domains.index')
+            ->with('success', __('Elemento eliminato.'))
+            ->with('warning', DomainPairing::warningAfterDomainDelete($stillListed));
     }
 
     /** Domini spenti che hanno già categoria o luogo: pronti da accendere. */

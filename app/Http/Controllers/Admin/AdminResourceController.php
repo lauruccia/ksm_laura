@@ -54,6 +54,12 @@ abstract class AdminResourceController extends Controller
         return [];
     }
 
+    /** Messaggi di errore propri dell'anagrafica, al posto di quelli generici. */
+    protected function messages(): array
+    {
+        return [];
+    }
+
     protected function transform(array $data, Request $request, ?Model $record = null): array
     {
         return $data;
@@ -146,7 +152,7 @@ abstract class AdminResourceController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $this->transform($request->validate($this->rules($request)), $request);
+        $data = $this->transform($request->validate($this->rules($request), $this->messages()), $request);
 
         $this->model::create($data);
 
@@ -169,7 +175,7 @@ abstract class AdminResourceController extends Controller
     {
         $record = $this->record($request);
 
-        $data = $this->transform($request->validate($this->rules($request, $record)), $request, $record);
+        $data = $this->transform($request->validate($this->rules($request, $record), $this->messages()), $request, $record);
 
         $record->update($data);
 
