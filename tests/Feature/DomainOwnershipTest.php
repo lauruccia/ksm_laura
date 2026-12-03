@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Domain;
 use App\Models\DomainName;
 use App\Models\Role;
 use App\Models\User;
@@ -54,6 +55,37 @@ class DomainOwnershipTest extends TestCase
         $this->assertSame(DomainOwnership::MINE, $result->status);
         $this->assertStringContainsString('KosmoPay', $result->note);
         $this->assertSame([], $fake->asked);
+    }
+
+    /** Un dominio in Domini con DNS verificato: date di verifica non assegnabili in massa, si impostano a parte. */
+    private function connectedDomain(string $host): void
+    {
+        $domain = Domain::create(['name' => $host, 'domain' => $host, 'is_active' => true]);
+        $domain->forceFill(['dns_verified_at' => now(), 'ssl_verified_at' => now()])->save();
+    }
+
+    public function test_un_dominio_puntato_a_ksm_e_verificato_e_sempre_nostro(): void
+    {
+        $fake = $this->fake(['punta.it' => ['203.0.113.9']], ['punta.it' => ['ns1.altro.it']]);
+        $this->connectedDomain('punta.it');
+
+        $result = app(DomainOwnershipChecker::class)->check('punta.it');
+
+        $this->assertSame(DomainOwnership::MINE, $result->status);
+        $this->assertStringContainsString('Puntato a KSM', $result->note);
+        $this->assertSame([], $fake->asked);
+    }
+
+    public function test_l_elenco_non_segna_in_rosso_un_dominio_puntato_e_verificato(): void
+    {
+        $this->fake();
+        DomainName::create(['name' => 'punta.it', 'ownership' => 'altrove', 'ownership_note' => 'vecchio esito', 'ownership_checked_at' => now()->subDays(3)]);
+        $this->connectedDomain('punta.it');
+
+        $page = $this->actingAs($this->admin())->get(route('admin.domain_names.index'))->assertOk();
+
+        $page->assertSee('Nostro (puntato a KSM)')->assertDontSee('NON PIÙ NOSTRO');
+        $this->assertSame(0, substr_count($page->getContent(), 'is-lost'));
     }
 
     public function test_i_nameserver_di_supporthost_o_serverplan_bastano(): void

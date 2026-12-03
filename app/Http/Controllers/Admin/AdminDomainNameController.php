@@ -108,9 +108,11 @@ class AdminDomainNameController extends AdminResourceController
             $record->delete_confirm = $domain === null
                 ? null
                 : $record->name.' è anche in Domini e lì resta, puntato a KSM. Eliminare lo stesso da Nomi a dominio?';
-            $record->ownership_label = self::ownershipLabel($record);
+            // Un dominio puntato a KSM e verificato è nostro, qualunque cosa dica un controllo vecchio.
+            $connected = $domain?->dns_verified_at !== null;
+            $record->ownership_label = $connected ? 'Nostro (puntato a KSM)' : self::ownershipLabel($record);
             $record->row_class = match (true) {
-                $record->ownership === DomainOwnership::ELSEWHERE => 'is-lost',
+                ! $connected && $record->ownership === DomainOwnership::ELSEWHERE => 'is-lost',
                 $domain === null => 'is-unpointed',
                 ! $domain->is_active => 'is-pointed-off',
                 default => null,

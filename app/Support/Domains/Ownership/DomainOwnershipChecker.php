@@ -2,6 +2,7 @@
 
 namespace App\Support\Domains\Ownership;
 
+use App\Models\Domain;
 use App\Support\Domains\DnsResolver;
 use App\Support\Domains\HostingServers;
 use App\Support\Domains\SystemDnsResolver;
@@ -32,6 +33,16 @@ class DomainOwnershipChecker
 
         $ns = $this->nameservers->nameservers($host);
         $reasons = [];
+
+        // Puntato a KSM e verificato (DNS giusto): e' nostro per definizione, senza altre domande.
+        if (Domain::query()->where('domain', $host)->whereNotNull('dns_verified_at')->exists()) {
+            return new DomainOwnership(DomainOwnership::MINE, 'Puntato a KSM e verificato.', $addresses, $ns);
+        }
+
+        // L'IP del server dell'app, anche se non e' fra i quattro noti.
+        if (array_intersect($addresses, (array) config('ksm.server.ips')) !== []) {
+            return new DomainOwnership(DomainOwnership::MINE, 'Punta al server di KSM.', $addresses, $ns);
+        }
 
         if ($server = HostingServers::match($addresses)) {
             $reasons[] = 'punta a '.$server['name'].' ('.$server['ip'].')';
