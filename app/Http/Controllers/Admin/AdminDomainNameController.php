@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Console\Commands\CheckDomainOwnership;
 use App\Models\Domain;
 use App\Models\DomainName;
 use App\Support\BulkSelection;
@@ -9,6 +10,8 @@ use App\Support\DomainNameList;
 use App\Support\Domains\DomainLocator;
 use App\Support\Domains\DomainPairing;
 use App\Support\Domains\HostingServers;
+use App\Support\Domains\Ownership\DomainOwnership;
+use App\Support\Domains\Ownership\DomainOwnershipChecker;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -49,12 +52,45 @@ class AdminDomainNameController extends AdminResourceController
 
     protected function columns(): array
     {
-        return ['name' => __('Nome'), 'extension' => __('Estensione'), 'category' => __('Tema'), 'pointing' => __('Puntamento'), 'is_active' => __('Visibile')];
+        return ['name' => __('Nome'), 'extension' => __('Estensione'), 'category' => __('Tema'), 'pointing' => __('Puntamento')]
+            + (DomainName::hasOwnershipColumns() ? ['ownership_label' => __('Proprietà')] : [])
+            + ['is_active' => __('Visibile')];
     }
 
     protected function bulkActions(): array
     {
-        return ['point' => 'Punta a KSM (crea in Domini)', 'point_assign' => 'Punta a KSM e proponi le categorie', 'delete' => 'Elimina'];
+        return ['point' => 'Punta a KSM (crea in Domini)', 'point_assign' => 'Punta a KSM e proponi le categorie']
+            + (DomainName::hasOwnershipColumns() ? ['check_ownership' => 'Controlla se sono ancora miei'] : [])
+            + ['delete' => 'Elimina'];
+    }
+
+    protected function rowActions(): array
+    {
+        return DomainName::hasOwnershipColumns() ? [['Proprietà', 'admin.domain_names.ownership', 'PATCH']] : [];
+    }
+
+    /** Controlla un solo nome: IP, nameserver e registrar. */
+    public function checkOwnership(Request $request, DomainOwnershipChecker $checker): RedirectResponse
+    {
+        abort_unless(DomainName::hasOwnershipColumns(), 404);
+
+        $name = CheckDomainOwnership::store($this->record($request), $checker);
+
+        return back()->with(
+            $name->ownership === DomainOwnership::MINE ? 'success' : 'warning',
+            $name->name.': '.$name->ownership_note
+        );
+    }
+
+    /** Cosa dice la colonna Proprietà. */
+    private static function ownershipLabel(DomainName $name): string
+    {
+        return match ($name->ownership) {
+            DomainOwnership::MINE => 'Nostro',
+            DomainOwnership::ELSEWHERE => 'NON PIÙ NOSTRO: '.Str::limit((string) $name->ownership_note, 110),
+            DomainOwnership::UNKNOWN => 'Da verificare: '.Str::limit((string) $name->ownership_note, 90),
+            default => 'Non controllato',
+        };
     }
 
     /** Per ogni nome, lo stato del dominio omonimo in Domini, se c'è. */
@@ -72,7 +108,9 @@ class AdminDomainNameController extends AdminResourceController
             $record->delete_confirm = $domain === null
                 ? null
                 : $record->name.' è anche in Domini e lì resta, puntato a KSM. Eliminare lo stesso da Nomi a dominio?';
+            $record->ownership_label = self::ownershipLabel($record);
             $record->row_class = match (true) {
+                $record->ownership === DomainOwnership::ELSEWHERE => 'is-lost',
                 $domain === null => 'is-unpointed',
                 ! $domain->is_active => 'is-pointed-off',
                 default => null,
@@ -88,7 +126,7 @@ class AdminDomainNameController extends AdminResourceController
      */
     public function bulk(Request $request): RedirectResponse
     {
-        $request->validate(BulkSelection::rules(['point', 'point_assign', 'delete'], onlySelected: ['delete']), BulkSelection::messages());
+        $request->validate(BulkSelection::rules(['point', 'point_assign', 'check_ownership', 'delete'], onlySelected: ['delete']), BulkSelection::messages());
 
         $query = BulkSelection::query($request, DomainName::query(), $this->filters(...));
 
@@ -100,6 +138,12 @@ class AdminDomainNameController extends AdminResourceController
                 ->with('warning', DomainPairing::warningAfterNameDelete($stillPointed));
         }
 
+        if ($request->input('action') === 'check_ownership') {
+            abort_unless(DomainName::hasOwnershipColumns(), 404);
+
+            return $this->checkOwnershipBatch($query);
+        }
+
         // Prima di puntare si guarda dove sono oggi: un dominio gia' in uso su un altro
         // server non va spostato per sbaglio. Si decide nella pagina del controllo.
         $token = Str::random(24);
@@ -109,6 +153,34 @@ class AdminDomainNameController extends AdminResourceController
         ], now()->addHours(2));
 
         return redirect()->route('admin.domain_names.point_check', ['s' => $token]);
+    }
+
+    /**
+     * Controlla i nomi scelti, dai mai controllati ai più vecchi, finché basta il tempo.
+     * I restanti li prende il giro automatico (ogni dieci minuti).
+     */
+    private function checkOwnershipBatch(Builder $query): RedirectResponse
+    {
+        $checker = app(DomainOwnershipChecker::class);
+        $total = (clone $query)->count();
+        $deadline = microtime(true) + self::CHECK_SECONDS;
+        $done = 0;
+        $lost = 0;
+
+        foreach ($query->orderByRaw('ownership_checked_at IS NOT NULL')->orderBy('ownership_checked_at')->orderBy('id')->limit(100)->get() as $name) {
+            if (microtime(true) > $deadline) {
+                break;
+            }
+
+            $lost += CheckDomainOwnership::store($name, $checker)->ownership === DomainOwnership::ELSEWHERE ? 1 : 0;
+            $done++;
+        }
+
+        $message = trans_choice(':count nome controllato|:count nomi controllati', $done).' su '.$total
+            .($lost ? ', di cui '.trans_choice(':count non più nostro|:count non più nostri', $lost) : '').'.'
+            .($done < $total ? ' Gli altri li controlla da solo il sistema, qualche minuto alla volta; oppure ripeti il comando.' : '');
+
+        return back()->with($lost ? 'warning' : 'success', $message);
     }
 
     /** Chiave della scelta in attesa del controllo. */
@@ -259,6 +331,8 @@ class AdminDomainNameController extends AdminResourceController
                 'non_puntati' => $q->whereNotIn('name', Domain::query()->select('domain')),
                 'puntati' => $q->whereIn('name', Domain::query()->select('domain')),
                 'da_accendere' => $q->whereIn('name', Domain::query()->where('is_active', false)->select('domain')),
+                'non_nostri' => DomainName::hasOwnershipColumns() ? $q->where('ownership', DomainOwnership::ELSEWHERE) : $q,
+                'da_controllare' => DomainName::hasOwnershipColumns() ? $q->where(fn ($w) => $w->whereNull('ownership')->orWhere('ownership', DomainOwnership::UNKNOWN)) : $q,
                 default => $q,
             });
     }
@@ -268,11 +342,17 @@ class AdminDomainNameController extends AdminResourceController
     {
         $count = fn (string $state) => $this->filters(DomainName::query(), $request->duplicate(array_merge($request->query(), ['puntamento' => $state])))->count();
 
+        $ownership = DomainName::hasOwnershipColumns() ? [
+            ['param' => 'puntamento', 'value' => 'non_nostri', 'label' => 'Non più nostri', 'count' => $count('non_nostri'), 'tone' => 'danger'],
+            ['param' => 'puntamento', 'value' => 'da_controllare', 'label' => 'Proprietà da controllare', 'count' => $count('da_controllare')],
+        ] : [];
+
         return [
             ['param' => 'puntamento', 'value' => '', 'label' => 'Tutti', 'count' => $count('')],
             ['param' => 'puntamento', 'value' => 'non_puntati', 'label' => 'Non puntati', 'count' => $count('non_puntati'), 'tone' => 'warn'],
             ['param' => 'puntamento', 'value' => 'puntati', 'label' => 'Puntati', 'count' => $count('puntati')],
             ['param' => 'puntamento', 'value' => 'da_accendere', 'label' => 'Puntati e spenti', 'count' => $count('da_accendere')],
+            ...$ownership,
         ];
     }
 

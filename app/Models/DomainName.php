@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Support\DomainNameList;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Un nome a dominio del portafoglio KSM, elencato nella pagina pubblica.
@@ -22,9 +23,20 @@ class DomainName extends Model
         'recenti' => 'Aggiunti di recente',
     ];
 
-    protected $fillable = ['name', 'extension', 'category', 'is_active'];
+    protected $fillable = ['name', 'extension', 'category', 'is_active', 'ownership', 'ownership_note', 'registrar', 'nameservers', 'ownership_checked_at'];
 
-    protected $casts = ['is_active' => 'boolean'];
+    protected $casts = ['is_active' => 'boolean', 'ownership_checked_at' => 'datetime'];
+
+    /**
+     * Le colonne del controllo di proprietà esistono? Sull'hosting il database si
+     * aggiorna a mano: se il codice arriva prima dell'SQL, le pagine devono aprirsi lo stesso.
+     */
+    public static function hasOwnershipColumns(): bool
+    {
+        static $has = null;
+
+        return $has ??= Schema::hasColumn('domain_names', 'ownership_checked_at');
+    }
 
     public function setNameAttribute(?string $value): void
     {

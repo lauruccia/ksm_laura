@@ -119,6 +119,20 @@ return [
     ],
 
     /*
+     * "Il dominio e' ancora nostro?": se il registrar o i nameserver contengono una
+     * di queste parole, o l'IP e' di uno dei server qui sopra, il dominio e' tuo.
+     * Altrimenti compare come "non piu' nostro". KSM_OWNERSHIP_KEYWORDS, separate da virgola.
+     */
+    'ownership' => [
+        'keywords' => array_values(array_filter(array_map('trim', explode(',', (string) env(
+            'KSM_OWNERSHIP_KEYWORDS',
+            'serverplan,supporthost,svrsh,sphostserver,gruppokosmos,kosmopay,kosmolab'
+        ))))),
+        // Dopo quanti giorni un dominio gia' controllato si rivede da solo.
+        'recheck_days' => (int) env('KSM_OWNERSHIP_RECHECK_DAYS', 30),
+    ],
+
+    /*
      * Il pannello cPanel dell'account che ospita l'app. Con un token, ogni
      * dominio della rete e ogni dominio proprio di un'azienda viene
      * aggiunto da solo come dominio aggiuntivo con la cartella dell'app:

@@ -1933,3 +1933,8 @@ body:not(:has([data-bulk])) [data-bulk-page] { visibility: hidden; }
 .ksm-table tr.is-unpointed td:first-child { box-shadow: inset 4px 0 0 #E0A030; }
 .ksm-table tr.is-pointed-off td { background: #EEF5FB; }
 .ksm-table tr.is-pointed-off td:first-child { box-shadow: inset 4px 0 0 #5B9BD5; }
+
+/* Nomi a dominio che non risultano più nostri (registrar, nameserver e IP non sono i tuoi). */
+.ksm-filtertab--danger:not(.is-active) { background: #FDECEC; border-color: #F0B4B8; }
+.ksm-table tr.is-lost td { background: #FDECEC; }
+.ksm-table tr.is-lost td:first-child { box-shadow: inset 4px 0 0 #D64550; }

@@ -46,6 +46,13 @@ $inProcess('ksm:check-files')->dailyAt('04:10');
 $inProcess('domains:check', ['--limit' => 40, '--max-seconds' => 45])->everyFiveMinutes()->withoutOverlapping(10);
 
 /*
+ * Il giro del "e' ancora nostro?" sui nomi a dominio: IP, nameserver e registrar
+ * (WHOIS). Poche richieste per volta perche' WHOIS e' lento: 15 nomi ogni dieci
+ * minuti coprono il portafoglio in qualche ora, poi ogni nome si rivede dopo 30 giorni.
+ */
+$inProcess('domains:check-ownership', ['--limit' => 15, '--max-seconds' => 40])->everyTenMinutes()->withoutOverlapping(10);
+
+/*
  * Lo stato KMoney dei venditori: debito e capacita' di vendita. La
  * notifica di KMoney arriva subito, il giro orario copre quelle perse.
  */

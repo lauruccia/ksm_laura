@@ -35,7 +35,7 @@
         <nav class="ksm-filtertabs" aria-label="Filtra l'elenco">
             @foreach ($filterTabs as $tab)
                 <a href="{{ route($routePrefix.'.index', array_filter(array_merge(request()->except([$tab['param'], 'page']), [$tab['param'] => $tab['value']]), fn ($v) => filled($v))) }}"
-                   @class(['ksm-filtertab', 'is-active' => (string) request($tab['param'], '') === $tab['value'], 'ksm-filtertab--warn' => ($tab['tone'] ?? '') === 'warn'])>
+                   @class(['ksm-filtertab', 'is-active' => (string) request($tab['param'], '') === $tab['value'], 'ksm-filtertab--warn' => ($tab['tone'] ?? '') === 'warn', 'ksm-filtertab--danger' => ($tab['tone'] ?? '') === 'danger'])>
                     {{ $tab['label'] }} <strong>{{ number_format($tab['count'], 0, ',', '.') }}</strong>
                 </a>
             @endforeach

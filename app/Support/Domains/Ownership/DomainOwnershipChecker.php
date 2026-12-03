@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Support\Domains\Ownership;
+
+use App\Support\Domains\DnsResolver;
+use App\Support\Domains\HostingServers;
+use App\Support\Domains\SystemDnsResolver;
+
+/**
+ * Dice se un dominio e' ancora di Laura. Tre indizi, dal piu' economico:
+ *  1. l'indirizzo IP e' di uno dei suoi server;
+ *  2. i nameserver sono di Serverplan, SupportHost o dei suoi server;
+ *  3. il registrar (WHOIS/RDAP) e' Serverplan o SupportHost.
+ * Basta uno: se nessuno risulta, il dominio e' finito altrove (o e' scaduto).
+ * WHOIS, il piu' lento, si chiede solo se i primi due non bastano.
+ */
+class DomainOwnershipChecker
+{
+    public function __construct(
+        private readonly DnsResolver $dns = new SystemDnsResolver,
+        private readonly NameserverResolver $nameservers = new SystemNameserverResolver,
+        private readonly RegistrarLookup $registrar = new WhoisRegistrarLookup,
+    ) {}
+
+    public function check(string $host): DomainOwnership
+    {
+        $addresses = $this->dns->addresses($host);
+
+        if (! $addresses && ! str_starts_with($host, 'www.')) {
+            $addresses = $this->dns->addresses('www.'.$host);
+        }
+
+        $ns = $this->nameservers->nameservers($host);
+        $reasons = [];
+
+        if ($server = HostingServers::match($addresses)) {
+            $reasons[] = 'punta a '.$server['name'].' ('.$server['ip'].')';
+        }
+
+        if ($mine = $this->mine($ns)) {
+            $reasons[] = 'nameserver '.$mine;
+        }
+
+        $info = null;
+        $registrar = null;
+
+        if ($reasons === []) {
+            $info = $this->registrar->lookup($host);
+            $registrar = $info?->registrar;
+            $ns = $ns ?: ($info?->nameservers ?? []);
+
+            if ($registrar !== null && $this->matches($registrar)) {
+                $reasons[] = 'registrar '.$registrar;
+            } elseif ($mine = $this->mine($info?->nameservers ?? [])) {
+                $reasons[] = 'nameserver '.$mine;
+            }
+        }
+
+        if ($reasons !== []) {
+            return new DomainOwnership(DomainOwnership::MINE, ucfirst(implode('; ', $reasons)).'.', $addresses, $ns, $registrar);
+        }
+
+        if ($info !== null && ! $info->registered) {
+            return new DomainOwnership(DomainOwnership::ELSEWHERE, 'Non risulta registrato: scaduto e rilasciato, oppure mai registrato.', $addresses, $ns);
+        }
+
+        if ($addresses || $ns || $registrar !== null) {
+            return new DomainOwnership(DomainOwnership::ELSEWHERE, 'Non è su Serverplan, SupportHost né sui tuoi IP.'
+                .($registrar ? ' Registrar: '.$registrar.'.' : '')
+                .($ns ? ' DNS: '.implode(', ', array_slice($ns, 0, 2)).'.' : '')
+                .($addresses ? ' IP: '.implode(', ', array_slice($addresses, 0, 2)).'.' : ''), $addresses, $ns, $registrar);
+        }
+
+        return new DomainOwnership(DomainOwnership::UNKNOWN, 'Nessuna risposta da DNS e WHOIS: dominio non registrato, oppure controllo non raggiungibile da questo server.');
+    }
+
+    /** Il primo nameserver riconosciuto come tuo. */
+    private function mine(array $nameservers): ?string
+    {
+        foreach ($nameservers as $ns) {
+            if ($this->matches($ns)) {
+                return $ns;
+            }
+        }
+
+        return null;
+    }
+
+    private function matches(string $text): bool
+    {
+        $text = strtolower($text);
+
+        foreach ((array) config('ksm.ownership.keywords') as $keyword) {
+            if ($keyword !== '' && str_contains($text, strtolower($keyword))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
