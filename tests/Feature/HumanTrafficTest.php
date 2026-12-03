@@ -74,6 +74,38 @@ class HumanTrafficTest extends TestCase
         $this->assertEquals(3.0, $human->summary()[2]['raw']);
     }
 
+    public function test_dieci_pagine_in_pochi_secondi_non_sono_una_persona(): void
+    {
+        $this->visit(12, 8);               // dodici pagine in otto secondi: un programma
+        $this->visit(12, 60);              // dodici pagine in un minuto: una persona che sfoglia
+        $this->visit(3, 8);                // poche pagine: non si giudica dalla velocita'
+
+        $this->classify();
+        $human = new Report($this->period(), null, true);
+
+        $this->assertEquals(2.0, $human->summary()[1]['raw']);
+    }
+
+    public function test_una_raffica_dallo_stesso_paese_si_nasconde_ma_non_l_italia_ne_chi_legge(): void
+    {
+        foreach (range(1, Humans::BURST_MIN) as $i) {
+            $this->visit(1, 5, 'US');      // una pagina, cinque secondi, diretta: uguali a centinaia
+        }
+
+        foreach (range(1, 10) as $i) {
+            $this->visit(3, 90, 'US');     // chi legge davvero dallo stesso paese
+        }
+
+        foreach (range(1, Humans::BURST_MIN) as $i) {
+            $this->visit(1, 5, 'IT');      // l'Italia non e' mai una raffica
+        }
+
+        $this->classify();
+        $human = new Report($this->period(), null, true);
+
+        $this->assertEquals(10.0 + Humans::BURST_MIN, $human->summary()[1]['raw']);
+    }
+
     public function test_un_paese_dove_nessuno_legge_si_nasconde_ma_non_l_italia(): void
     {
         foreach (range(1, Humans::MIN_SESSIONS) as $i) {

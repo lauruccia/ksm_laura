@@ -4,6 +4,7 @@ namespace App\Support\Analytics;
 
 use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -15,6 +16,12 @@ use Illuminate\Support\Facades\DB;
  *    zero): chi legge davvero una pagina lo comunica quando la lascia, un
  *    programma che non esegue gli script no;
  *  - ha oltre MAX_PAGES pagine: scansioni del sito, non lettura;
+ *  - ha almeno FAST_PAGES pagine e meno di FAST_SECONDS secondi a pagina: nessuno
+ *    legge dieci pagine in un secondo e mezzo l'una;
+ *  - fa parte di una raffica: in un giorno, da un paese che non e' l'Italia,
+ *    almeno BURST_MIN visite d'ingresso, quasi tutte (BURST_SHARE) di una sola
+ *    pagina, senza provenienza e chiuse in pochi secondi. Le persone non arrivano
+ *    a centinaia, uguali, dallo stesso paese nello stesso giorno;
  *  - arriva da un paese in cui quasi nessuna visita legge la pagina (sotto
  *    MIN_ENGAGED_SHARE, con almeno MIN_SESSIONS visite): tipico dei data
  *    center. L'elenco si ricava dai dati del periodo, non e' fisso, e l'Italia
@@ -33,6 +40,17 @@ final class Humans
     public const MIN_SESSIONS = 100;
 
     public const MIN_ENGAGED_SHARE = 0.05;
+
+    public const FAST_PAGES = 10;
+
+    public const FAST_SECONDS = 2;
+
+    public const BURST_MIN = 200;
+
+    public const BURST_SHARE = 0.9;
+
+    /** Una visita di una sola pagina chiusa entro questi secondi conta come "rapida" nelle raffiche. */
+    public const QUICK_SECONDS = 15;
 
     /** @var array<string, list<string>> */
     private static array $countries = [];
@@ -93,7 +111,7 @@ final class Humans
     public static function classify(Period $window, ?CarbonInterface $settledBefore = null): int
     {
         $bad = self::scope($window, null)->where('is_bot', false)->select('session_id')->groupBy('session_id')
-            ->havingRaw('(sum(duration) = 0 or count(*) > ?)', [self::MAX_PAGES]);
+            ->havingRaw('(sum(duration) = 0 or count(*) > ? or (count(*) >= ? and sum(duration) < count(*) * ?))', [self::MAX_PAGES, self::FAST_PAGES, self::FAST_SECONDS]);
 
         if ($settledBefore) {
             $bad->havingRaw('max(created_at) < ?', [$settledBefore->format('Y-m-d H:i:s')]);
@@ -109,6 +127,8 @@ final class Humans
             $ids = $ids->merge($fromCountries)->unique()->values();
         }
 
+        $ids = $ids->merge(self::bursts($window, $settledBefore))->unique()->values();
+
         $marked = 0;
 
         foreach ($ids->chunk(500) as $chunk) {
@@ -116,6 +136,46 @@ final class Humans
         }
 
         return $marked;
+    }
+
+    /**
+     * Le visite che fanno parte di una raffica: stesso giorno, stesso paese (non
+     * l'Italia), centinaia di visite d'ingresso quasi tutte di una pagina sola, dirette
+     * e chiuse in pochi secondi.
+     *
+     * @return Collection<int, string> gli identificativi delle visite
+     */
+    private static function bursts(Period $window, ?CarbonInterface $settledBefore): Collection
+    {
+        $perSession = fn () => self::scope($window, null)->where('is_bot', false)
+            ->selectRaw('session_id, count(*) as pages, sum(duration) as seconds')->groupBy('session_id');
+
+        $quick = "s.pages = 1 and s.seconds <= ? and (channel is null or channel = 'direct')";
+
+        $groups = self::scope($window, null)->where('is_bot', false)->where('is_entry', true)
+            ->whereNotNull('country')->where('country', '!=', 'IT')
+            ->when($settledBefore, fn (Builder $query) => $query->where('created_at', '<', $settledBefore->format('Y-m-d H:i:s')))
+            ->joinSub($perSession(), 's', 's.session_id', '=', 'page_views.session_id')
+            ->selectRaw("day, country, count(*) as total, sum(case when $quick then 1 else 0 end) as quick", [self::QUICK_SECONDS])
+            ->groupBy('day', 'country')
+            ->havingRaw('count(*) >= ?', [self::BURST_MIN])
+            ->get()
+            ->filter(fn ($row) => ((int) $row->quick) / max(1, (int) $row->total) >= self::BURST_SHARE);
+
+        $ids = collect();
+
+        foreach ($groups as $group) {
+            $ids = $ids->merge(
+                self::scope($window, null)->where('is_bot', false)->where('is_entry', true)
+                    ->where('day', $group->day)->where('country', $group->country)
+                    ->when($settledBefore, fn (Builder $query) => $query->where('created_at', '<', $settledBefore->format('Y-m-d H:i:s')))
+                    ->joinSub($perSession(), 's', 's.session_id', '=', 'page_views.session_id')
+                    ->whereRaw($quick, [self::QUICK_SECONDS])
+                    ->pluck('page_views.session_id')
+            );
+        }
+
+        return $ids;
     }
 
     /**
