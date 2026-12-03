@@ -67,7 +67,10 @@ class AdminSettingController extends Controller
         unset($data['remove_hero_image']);
 
         // Solo l'incorporamento di Google Maps: il resto del codice incollato si scarta.
-        $data['location_map_embed'] = MapEmbed::clean($data['location_map_embed'] ?? null);
+        // Il modulo oggi non ha questo campo: senza, la mappa gia' salvata non si tocca.
+        if (array_key_exists('location_map_embed', $data)) {
+            $data['location_map_embed'] = MapEmbed::clean($data['location_map_embed']);
+        }
 
         // Solo le reti con un indirizzo: il piede mostra le icone di quelle.
         $data['social_links'] = array_map(fn ($url) => $url ?: null, $data['social_links'] ?? []);
