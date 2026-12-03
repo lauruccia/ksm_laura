@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\AdminCmsPageController;
 use App\Http\Controllers\Admin\AdminCompanyCategoryController;
 use App\Http\Controllers\Admin\AdminCompanyController;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AdminDomainCategoryController;
 use App\Http\Controllers\Admin\AdminDomainController;
 use App\Http\Controllers\Admin\AdminDomainNameController;
 use App\Http\Controllers\Admin\AdminMenuController;
@@ -218,6 +219,13 @@ Route::middleware(['auth', 'admin', 'admin.2fa'])
             Route::resource('domini', AdminDomainController::class)
                 ->parameters(['domini' => 'domain'])->names('domains');
             Route::patch('/domini-in-blocco', [AdminDomainController::class, 'bulk'])->name('domains.bulk');
+            // Categorie e luogo assegnati a molti domini insieme: anteprima prima di applicare.
+            Route::get('/domini-categorie', [AdminDomainCategoryController::class, 'index'])->name('domains.categories');
+            Route::get('/domini-categorie/suggerimenti', [AdminDomainCategoryController::class, 'suggest'])->name('domains.categories.suggest');
+            Route::post('/domini-categorie/csv', [AdminDomainCategoryController::class, 'csv'])->name('domains.categories.csv');
+            Route::post('/domini-categorie/esporta', [AdminDomainCategoryController::class, 'export'])->name('domains.categories.export');
+            Route::post('/domini-categorie/applica', [AdminDomainCategoryController::class, 'apply'])->name('domains.categories.apply');
+            Route::post('/domini-categorie/scelte', [AdminDomainCategoryController::class, 'chosen'])->name('domains.categories.chosen');
             // Il portafoglio dei nomi a dominio mostrato nella pagina pubblica /nomi-a-dominio.
             Route::get('/nomi-dominio/aggiungi', [AdminDomainNameController::class, 'import'])->name('domain_names.import');
             Route::post('/nomi-dominio/aggiungi', [AdminDomainNameController::class, 'storeImport'])->name('domain_names.import.store');

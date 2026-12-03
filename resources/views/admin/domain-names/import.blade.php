@@ -18,7 +18,8 @@
                     <label class="ksm-label" for="elenco">Elenco dei nomi</label>
                     <textarea class="ksm-textarea" id="elenco" name="elenco" rows="14"
                               placeholder="www.pub.it&#10;www.pizzerie.it&#10;ristorantikosher.com">{{ old('elenco') }}</textarea>
-                    <p class="ksm-muted">Uno per riga (vanno bene anche virgole o spazi). "www." e maiuscole si sistemano da soli, i nomi già presenti si saltano.</p>
+                    <p class="ksm-muted">Uno per riga (vanno bene anche virgole o spazi). "www." e maiuscole si sistemano da soli, i nomi già presenti si saltano, le lettere accentate diventano il nome tecnico (punycode).</p>
+                    <p class="ksm-muted">Puoi incollare o caricare anche l'esportazione CSV di Serverplan (Hostname, Product, Status…): entrano solo i domini attivi, e scaduti, pacchetti hosting, VPS e caselle PEC vengono scartati. L'elenco copiato dal portale SupportHost si incolla com'è. A fine aggiunta vedi il riepilogo con i motivi degli scarti.</p>
                     @error('elenco') <p class="ksm-error">{{ $message }}</p> @enderror
                 </div>
 

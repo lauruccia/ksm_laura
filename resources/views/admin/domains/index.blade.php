@@ -28,6 +28,7 @@
             @if ($canHosting)
                 <a class="ksm-btn ksm-btn--ghost ksm-btn--sm" href="{{ route('admin.domains.hosting') }}"><x-icon name="settings" :size="16" /> Server e hosting</a>
             @endif
+            <a class="ksm-btn ksm-btn--ghost ksm-btn--sm" href="{{ route('admin.domains.categories') }}">Assegna categorie</a>
             <a class="ksm-btn ksm-btn--primary ksm-btn--sm" href="{{ route('admin.domains.create') }}">Nuovo</a>
         </span>
     </div>
@@ -116,6 +117,7 @@
                 'verify' => 'Verifica DNS e certificato',
                 'activate' => 'Attiva',
                 'deactivate' => 'Spegni',
+                'assign' => 'Assegna categoria e luogo…',
                 'delete' => 'Elimina (anche dal server)',
             ],
             'onlySelected' => ['delete'],

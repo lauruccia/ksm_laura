@@ -9,9 +9,9 @@ use App\Support\DomainNameList;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 
 /** Nomi a dominio del portafoglio KSM: elenco, modifica e aggiunta in blocco. */
@@ -49,7 +49,7 @@ class AdminDomainNameController extends AdminResourceController
 
     protected function bulkActions(): array
     {
-        return ['point' => 'Punta a KSM (crea in Domini)', 'delete' => 'Elimina'];
+        return ['point' => 'Punta a KSM (crea in Domini)', 'point_assign' => 'Punta a KSM e proponi le categorie', 'delete' => 'Elimina'];
     }
 
     /** Per ogni nome, lo stato del dominio omonimo in Domini, se c'è. */
@@ -74,7 +74,7 @@ class AdminDomainNameController extends AdminResourceController
      */
     public function bulk(Request $request): RedirectResponse
     {
-        $request->validate(BulkSelection::rules(['point', 'delete'], onlySelected: ['delete']), BulkSelection::messages());
+        $request->validate(BulkSelection::rules(['point', 'point_assign', 'delete'], onlySelected: ['delete']), BulkSelection::messages());
 
         $query = BulkSelection::query($request, DomainName::query(), $this->filters(...));
 
@@ -86,6 +86,7 @@ class AdminDomainNameController extends AdminResourceController
 
         $created = 0;
         $already = 0;
+        $names = $request->input('action') === 'point_assign' ? (clone $query)->pluck('name')->all() : [];
 
         $query->chunkById(100, function ($names) use (&$created, &$already) {
             $existing = Domain::query()->whereIn('domain', $names->pluck('name'))->pluck('domain')->all();
@@ -102,9 +103,18 @@ class AdminDomainNameController extends AdminResourceController
             }
         });
 
-        return back()->with('success', trans_choice(':count dominio creato in Domini|:count domini creati in Domini', $created)
+        $message = trans_choice(':count dominio creato in Domini|:count domini creati in Domini', $created)
             .($created ? ' (non attivi: scegli la categoria e attivali da lì)' : '').'; '
-            .trans_choice(':count già presente|:count già presenti', $already).'.');
+            .trans_choice(':count già presente|:count già presenti', $already).'.';
+
+        // "Punta e proponi": si passa subito ai suggerimenti per i domini appena scelti.
+        if ($request->input('action') === 'point_assign') {
+            $token = AdminDomainCategoryController::rememberSelection(Domain::query()->whereIn('domain', $names)->pluck('id')->all());
+
+            return redirect()->route('admin.domains.categories.suggest', ['s' => $token])->with('success', $message);
+        }
+
+        return back()->with('success', $message);
     }
 
     protected function rules(Request $request, ?Model $record = null): array
@@ -164,14 +174,31 @@ class AdminDomainNameController extends AdminResourceController
             'category' => ['nullable', 'string', 'max:80'],
         ]);
 
-        $text = (string) $request->input('elenco');
+        // Testo incollato e file si leggono ognuno per conto suo: uno può essere
+        // l'esportazione CSV di Serverplan, l'altro l'elenco copiato da SupportHost.
+        $sources = [(string) $request->input('elenco')];
         if ($request->hasFile('file')) {
-            $text .= "\n".file_get_contents($request->file('file')->getRealPath());
+            $sources[] = (string) file_get_contents($request->file('file')->getRealPath());
         }
 
-        $parsed = DomainNameList::parse($text);
+        $parsed = ['valid' => [], 'invalid' => [], 'skipped' => [], 'duplicates' => 0];
+        foreach ($sources as $source) {
+            $one = DomainNameList::parseSource($source);
 
-        if ($parsed['valid'] === [] && $parsed['invalid'] === []) {
+            foreach ($one['valid'] as $host) {
+                if (isset($parsed['valid'][$host])) {
+                    $parsed['duplicates']++;
+                } else {
+                    $parsed['valid'][$host] = $host;
+                }
+            }
+
+            $parsed['invalid'] = [...$parsed['invalid'], ...$one['invalid']];
+            $parsed['skipped'] = [...$parsed['skipped'], ...$one['skipped']];
+            $parsed['duplicates'] += $one['duplicates'];
+        }
+
+        if ($parsed['valid'] === [] && $parsed['invalid'] === [] && $parsed['skipped'] === []) {
             return back()->withInput()->withErrors(['elenco' => 'Incolla almeno un nome a dominio, uno per riga.']);
         }
 
@@ -191,14 +218,41 @@ class AdminDomainNameController extends AdminResourceController
             ], array_values($chunk)));
         }
 
-        $message = trans_choice(':count nome aggiunto|:count nomi aggiunti', count($new)).'; '
-            .trans_choice(':count già presente|:count già presenti', count($existing)).'.';
+        return redirect()->route('admin.domain_names.index')
+            ->with('success', $this->importSummary(count($new), count($existing), $parsed));
+    }
 
-        if ($parsed['invalid']) {
-            $message .= ' Non validi, saltati: '.implode(', ', array_slice($parsed['invalid'], 0, 15))
-                .(count($parsed['invalid']) > 15 ? '…' : '').'.';
+    /**
+     * Il riepilogo dell'aggiunta: quanti nomi sono entrati, quanti c'erano già
+     * e, per gli scarti, il motivo con i primi nomi di ogni gruppo.
+     *
+     * @param  array{invalid: list<string>, skipped: list<array{host: string, reason: string}>, duplicates: int}  $parsed
+     */
+    private function importSummary(int $added, int $existing, array $parsed): string
+    {
+        $message = trans_choice(':count nome aggiunto|:count nomi aggiunti', $added).'; '
+            .trans_choice(':count già presente|:count già presenti', $existing);
+
+        if ($parsed['duplicates'] > 0) {
+            $message .= '; '.trans_choice(':count ripetuto nell\'elenco|:count ripetuti nell\'elenco', $parsed['duplicates']);
         }
 
-        return redirect()->route('admin.domain_names.index')->with('success', $message);
+        $message .= '.';
+
+        $groups = [];
+        foreach ($parsed['skipped'] as $row) {
+            $groups[ucfirst(preg_replace('/ \(.*\)$/', '', $row['reason']))][] = $row['host'];
+        }
+
+        if ($parsed['invalid']) {
+            $groups['Non validi'] = $parsed['invalid'];
+        }
+
+        if ($groups) {
+            $message .= ' Scartati: '.collect($groups)->map(fn (array $hosts, string $reason) => $reason.' ('.count($hosts).': '
+                .implode(', ', array_slice($hosts, 0, 8)).(count($hosts) > 8 ? '…' : '').')')->implode('; ').'.';
+        }
+
+        return $message;
     }
 }

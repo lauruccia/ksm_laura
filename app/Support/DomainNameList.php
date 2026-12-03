@@ -36,19 +36,31 @@ final class DomainNameList
     /** Il nome pulito, oppure null se non assomiglia a un dominio. */
     public static function normalize(string $raw): ?string
     {
-        $host = strtolower(trim($raw));
+        $host = mb_strtolower(trim($raw), 'UTF-8');
         // Note a margine come "(SentireGov)" non fanno parte del nome.
         $host = trim(preg_replace('/\(.*$/', '', $host));
         $host = preg_replace('#^[a-z][a-z0-9+.-]*://#', '', $host);
         $host = preg_replace('#[/?\#].*$#', '', $host);
         $host = preg_replace('/^www\./', '', $host);
-        $host = trim($host, " \t.,;:");
+        // Le parentesi quadre restano quando il nome arriva da un link in formato markdown.
+        $host = trim($host, " \t.,;:[]<>\"'");
 
-        if ($host === '' || strlen($host) > 190) {
+        // Lettere accentate: il nome si conserva in punycode, come lo vedono DNS e certificati.
+        if (preg_match('/[^\x00-\x7F]/', $host)) {
+            $host = Punycode::toAscii($host);
+        }
+
+        if ($host === null || $host === '' || strlen($host) > 190) {
             return null;
         }
 
         return preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/', $host) ? $host : null;
+    }
+
+    /** Il nome come lo scrive chi lo legge: "xn--lamss-6ra.it" torna "lamèss.it". */
+    public static function unicode(string $host): string
+    {
+        return Punycode::toUnicode($host);
     }
 
     /** L'estensione: "it" per "pub.it". */
@@ -69,7 +81,8 @@ final class DomainNameList
 
     public static function theme(string $host): string
     {
-        $label = self::label($host);
+        // Senza accenti e in lettere normali: "caffèhaiti" deve dare gli stessi risultati di "caffehaiti".
+        $label = strtr(self::label(self::unicode($host)), ['à' => 'a', 'è' => 'e', 'é' => 'e', 'ì' => 'i', 'ò' => 'o', 'ù' => 'u']);
 
         foreach (self::THEMES as $theme => $pattern) {
             if (preg_match($pattern, $label)) {
@@ -116,5 +129,120 @@ final class DomainNameList
         }
 
         return ['valid' => $valid, 'invalid' => $invalid];
+    }
+
+    /** Nomi dei provider: compaiono negli elenchi copiati dai portali ma non sono tuoi. */
+    private const PROVIDER_HOSTS = ['supporthost.com', 'sphostserver.com', 'serverplan.com', 'serverplan.net'];
+
+    /**
+     * Legge una fonte di nomi: l'esportazione CSV di Serverplan (Hostname,
+     * Product, Status, Expire Date...) oppure un elenco incollato, anche quello
+     * copiato dal portale SupportHost, con date, prezzi e link attorno ai nomi.
+     *
+     * Del CSV entrano solo i domini attivi e non scaduti: le righe dei
+     * pacchetti hosting, dei VPS e delle caselle PEC finiscono fra gli scarti
+     * con il motivo. Un nome scartato che compare anche come dominio vero
+     * (il dominio di un pacchetto reseller) non viene segnalato.
+     *
+     * @return array{valid: array<string, string>, invalid: list<string>, skipped: list<array{host: string, reason: string}>, duplicates: int}
+     */
+    public static function parseSource(string $text, ?string $today = null): array
+    {
+        $text = preg_replace('/^\xEF\xBB\xBF/', '', $text);
+        $today ??= now()->toDateString();
+
+        $valid = [];
+        $invalid = [];
+        $skipped = [];
+        $duplicates = 0;
+        $plain = [];
+        $columns = null;
+        $delimiter = ',';
+
+        foreach (preg_split('/\R/', $text) as $line) {
+            if (trim($line) === '') {
+                continue;
+            }
+
+            if ($columns === null && preg_match('/^\s*"?hostname"?\s*([,;\t])/i', $line, $match)) {
+                $delimiter = $match[1];
+                $header = array_map(fn ($cell) => strtolower(trim((string) $cell)), str_getcsv($line, $delimiter));
+                $columns = [
+                    'host' => array_search('hostname', $header, true),
+                    'product' => array_search('product', $header, true),
+                    'status' => array_search('status', $header, true),
+                    'expire' => array_search('expire date', $header, true),
+                    'count' => count($header),
+                ];
+
+                continue;
+            }
+
+            $fields = $columns === null ? [] : str_getcsv($line, $delimiter);
+
+            // Le righe che non hanno tutte le colonne sono testo incollato di altra origine.
+            if ($columns === null || count($fields) < $columns['count']) {
+                $plain[] = $line;
+
+                continue;
+            }
+
+            $cell = fn (string $key): string => $columns[$key] === false ? '' : trim((string) ($fields[$columns[$key]] ?? ''));
+            $raw = $cell('host');
+            $product = $cell('product');
+            $status = strtolower($cell('status'));
+            $expire = $cell('expire');
+
+            if (str_contains($raw, '@')) {
+                $skipped[] = ['host' => $raw, 'reason' => 'casella PEC, non un dominio'];
+            } elseif ($product !== '' && stripos($product, 'domin') === false) {
+                $skipped[] = ['host' => $raw, 'reason' => 'servizio hosting, non un dominio ('.$product.')'];
+            } elseif ($status !== '' && $status !== 'attivo') {
+                $skipped[] = ['host' => $raw, 'reason' => $status === 'scaduto' ? 'scaduto' : 'non attivo ('.$status.')'];
+            } elseif (preg_match('/^\d{4}-\d{2}-\d{2}$/', $expire) && $expire < $today) {
+                $skipped[] = ['host' => $raw, 'reason' => 'scaduto'];
+            } elseif (($host = self::normalize($raw)) === null) {
+                $invalid[] = $raw;
+            } else {
+                self::accept($host, $valid, $skipped, $duplicates);
+            }
+        }
+
+        if ($plain !== []) {
+            $parsed = self::parse(implode("\n", $plain));
+            $invalid = [...$invalid, ...$parsed['invalid']];
+
+            foreach ($parsed['valid'] as $host) {
+                self::accept($host, $valid, $skipped, $duplicates);
+            }
+        }
+
+        $skipped = array_values(array_filter($skipped, function (array $row) use ($valid) {
+            $host = self::normalize($row['host']);
+
+            return $host === null || ! isset($valid[$host]);
+        }));
+
+        return ['valid' => $valid, 'invalid' => $invalid, 'skipped' => $skipped, 'duplicates' => $duplicates];
+    }
+
+    /** @param  array<string, string>  $valid */
+    private static function accept(string $host, array &$valid, array &$skipped, int &$duplicates): void
+    {
+        foreach (self::PROVIDER_HOSTS as $provider) {
+            if ($host === $provider || str_ends_with($host, '.'.$provider)) {
+                $skipped[] = ['host' => $host, 'reason' => 'indirizzo del provider, non un tuo dominio'];
+
+                return;
+            }
+        }
+
+        if (isset($valid[$host])) {
+            $duplicates++;
+
+            return;
+        }
+
+        $valid[$host] = $host;
     }
 }

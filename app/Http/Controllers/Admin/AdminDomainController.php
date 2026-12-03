@@ -155,7 +155,7 @@ class AdminDomainController extends AdminResourceController
      */
     public function bulk(Request $request): RedirectResponse
     {
-        $actions = ['verify', 'reconnect', 'activate', 'deactivate', 'delete'];
+        $actions = ['verify', 'reconnect', 'activate', 'deactivate', 'assign', 'delete'];
         $request->validate(BulkSelection::rules($actions, onlySelected: ['delete']), BulkSelection::messages());
 
         $query = BulkSelection::query($request, Domain::query(), $this->filters(...));
@@ -165,6 +165,11 @@ class AdminDomainController extends AdminResourceController
             $count = BulkSelection::deleteEach($query);
 
             return back()->with('success', trans_choice(':count dominio eliminato.|:count domini eliminati.', $count));
+        }
+
+        // Le categorie si scelgono in una pagina a parte, con l'elenco dei domini già pronto.
+        if ($action === 'assign') {
+            return redirect()->route('admin.domains.categories', ['s' => AdminDomainCategoryController::rememberSelection((clone $query)->pluck('id')->all())]);
         }
 
         if (in_array($action, ['activate', 'deactivate'], true)) {

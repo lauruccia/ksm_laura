@@ -37,7 +37,7 @@ class DomainName extends Model
     /** L'indirizzo come lo digita chi arriva: www.pub.it */
     public function getDisplayAttribute(): string
     {
-        return 'www.'.$this->name;
+        return 'www.'.DomainNameList::unicode($this->name);
     }
 
     public function getUrlAttribute(): string
