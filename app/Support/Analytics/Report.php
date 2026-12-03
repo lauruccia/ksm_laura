@@ -5,6 +5,7 @@ namespace App\Support\Analytics;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -266,7 +267,7 @@ final class Report
      */
     public function channels(): Collection
     {
-        return $this->grouped($this->entries(), 'channel', fn ($key) => TrafficSource::LABELS[$key ?? 'direct'] ?? 'Altro');
+        return $this->grouped('channel', fn ($key) => TrafficSource::LABELS[$key ?? 'direct'] ?? 'Altro');
     }
 
     /**
@@ -318,35 +319,51 @@ final class Report
     /** @return Collection<int, object{key: ?string, label: string, count: int, share: float}> */
     public function countries(int $limit = 10): Collection
     {
-        return $this->grouped($this->entries(), 'country', fn ($key) => Format::country($key), $limit);
+        return $this->grouped('country', fn ($key) => Format::country($key), $limit);
     }
 
     /** @return Collection<int, object{key: ?string, label: string, count: int, share: float}> */
     public function devices(): Collection
     {
-        return $this->grouped($this->entries(), 'device', fn ($key) => Format::device((string) $key));
+        return $this->grouped('device', fn ($key) => Format::device((string) $key));
     }
 
     /** @return Collection<int, object{key: ?string, label: string, count: int, share: float}> */
     public function browsers(int $limit = 6): Collection
     {
-        return $this->grouped($this->entries(), 'browser', fn ($key) => $key ?? 'Altro', $limit);
+        return $this->grouped('browser', fn ($key) => $key ?? 'Altro', $limit);
     }
 
     /** @return Collection<int, object{key: ?string, label: string, count: int, share: float}> */
     public function systems(int $limit = 6): Collection
     {
-        return $this->grouped($this->entries(), 'os', fn ($key) => $key ?? 'Altro', $limit);
+        return $this->grouped('os', fn ($key) => $key ?? 'Altro', $limit);
     }
 
+    /** @var Collection<int, object>|null le visite raggruppate per canale, paese, dispositivo, browser e sistema */
+    private ?Collection $entryBreakdown = null;
+
     /**
-     * Conta le righe per una colonna, con la quota sul totale.
+     * Conta le visite per una colonna, con la quota sul totale.
      * Oltre il limite il resto si raccoglie in "Altri".
+     *
+     * Canale, paese, dispositivo, browser e sistema escono da una sola
+     * scansione della tabella (invece di cinque): i valori distinti sono pochi,
+     * quindi il resto del lavoro si fa qui, in memoria.
      */
-    private function grouped(Builder $query, string $column, callable $label, ?int $limit = null): Collection
+    private function grouped(string $column, callable $label, ?int $limit = null): Collection
     {
-        $rows = $query->selectRaw("$column as grp, count(*) as total")
-            ->groupBy($column)->orderByDesc('total')->orderBy($column)->get();
+        $this->entryBreakdown ??= $this->entries()
+            ->selectRaw('channel, country, device, browser, os, count(*) as total')
+            ->groupBy('channel', 'country', 'device', 'browser', 'os')
+            ->get();
+
+        $rows = $this->entryBreakdown
+            ->groupBy(fn ($row) => (string) $row->{$column})
+            ->map(fn (Collection $group) => (object) ['grp' => $group->first()->{$column}, 'total' => (int) $group->sum('total')])
+            // Stesso ordine della query di prima: piu' visite prima, a parita' il nome.
+            ->sortBy([['total', 'desc'], ['grp', 'asc']])
+            ->values();
 
         $all = max(1, (int) $rows->sum('total'));
 
@@ -415,7 +432,8 @@ final class Report
     /** @return list<string> gli host che hanno almeno una visita registrata, per la tendina */
     public static function hosts(): array
     {
-        return DB::table('page_views')->distinct()->orderBy('host')->pluck('host')->all();
+        // Un elenco di host cambia di rado: una scansione distinta su tutta la tabella non serve a ogni apertura.
+        return Cache::remember('admin:analytics:hosts', now()->addHour(), fn () => DB::table('page_views')->distinct()->orderBy('host')->pluck('host')->all());
     }
 
     /** Ci sono visite nel periodo? Per mostrare un avviso al posto di una pagina di zeri. */

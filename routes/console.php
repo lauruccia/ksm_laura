@@ -79,6 +79,13 @@ $inProcess('analytics:prune')->dailyAt('04:45');
 $inProcess('analytics:classify')->hourlyAt(10)->withoutOverlapping(30);
 
 /*
+ * Ogni 15 minuti si preparano i numeri della pagina Statistiche (7, 30 e 90 giorni):
+ * chi la apre non aspetta il calcolo. Minuti multipli di 5 (con il cron ogni 5 minuti
+ * un minuto come il 2 non esiste e non partirebbe mai), sfasati dal giro delle visite non umane al minuto 10.
+ */
+$inProcess('analytics:warm')->cron('5,20,35,50 * * * *')->withoutOverlapping(10);
+
+/*
  * La coda: notifiche di pagamento e stato KMoney arrivano dai webhook e si
  * elaborano qui. Non c'e' un processo sempre acceso: il lavoratore resta in
  * ascolto per 280 secondi (guarda la coda ogni 5) e si ferma prima del giro

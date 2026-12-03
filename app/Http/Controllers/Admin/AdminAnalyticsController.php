@@ -3,14 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Support\Analytics\Humans;
 use App\Support\Analytics\Insights;
 use App\Support\Analytics\Period;
 use App\Support\Analytics\Report;
+use App\Support\Analytics\Snapshot;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -28,18 +26,8 @@ class AdminAnalyticsController extends Controller
         $humans = $this->humans($request);
         $report = new Report($period, $this->host($request), $humans);
 
-        // Ogni vista e' una scansione di decine di migliaia di righe: i numeri di un periodo si calcolano una volta ogni quarto d'ora.
-        $key = 'admin:analytics:'.sha1($period->from->toDateString().'|'.$period->to->toDateString().'|'.$report->host.'|'.(int) $humans);
-
-        if ($request->boolean('aggiorna')) {
-            Cache::forget($key);
-        }
-
-        // Quanti minuti restano buoni i numeri gia' calcolati (?aggiorna=1 li ricalcola); 0 = sempre freschi.
-        $minutes = (int) config('ksm.analytics.cache_minutes');
-        $data = $minutes > 0
-            ? Cache::remember($key, now()->addMinutes($minutes), fn () => $this->compute($period, $report, $humans))
-            : $this->compute($period, $report, $humans);
+        // I numeri di un periodo si calcolano una volta ogni quarto d'ora (o li prepara il giro programmato analytics:warm).
+        $data = Snapshot::fetch($period, $report, $humans, refresh: $request->boolean('aggiorna'));
 
         return view('admin.analytics.index', $data + [
             'period' => $period,
@@ -50,81 +38,6 @@ class AdminAnalyticsController extends Controller
             'live' => $report->live(),
             'granularity' => $period->granularity(),
         ]);
-    }
-
-    /**
-     * Tutti i numeri della pagina. Ogni blocco che supera il secondo finisce
-     * nel log (storage/logs) con il suo nome: dice dove si perde il tempo.
-     *
-     * @return array<string, mixed>
-     */
-    private function compute(Period $period, Report $report, bool $humans): array
-    {
-        $deep = new Insights($period, $report->host, $humans);
-        $none = collect();
-        $slow = [];
-        $started = microtime(true);
-
-        $run = function (string $name, callable $query) use (&$slow) {
-            $start = microtime(true);
-            $result = $query();
-            $ms = (int) round((microtime(true) - $start) * 1000);
-
-            if ($ms >= 1000) {
-                $slow[$name] = $ms;
-            }
-
-            return $result;
-        };
-
-        $empty = $report->isEmpty();
-        $skip = fn ($fallback, string $name, callable $query) => $empty ? $fallback : $run($name, $query);
-
-        $data = [
-            'humanInfo' => $run('umani', fn () => Humans::summary($period, $report->host)),
-            'empty' => $empty,
-            'summary' => $run('schede', fn () => $report->summary()),
-            'series' => $skip([], 'andamento', fn () => $report->series()),
-            'pages' => $skip($none, 'pagine', fn () => $report->pages(15)),
-            'entryPages' => $skip($none, 'pagine-ingresso', fn () => $report->entryPages(10)),
-            'channels' => $skip($none, 'canali', fn () => $report->channels()),
-            'sources' => $skip($none, 'fonti', fn () => $report->sources(12)),
-            'campaigns' => $skip($none, 'campagne', fn () => $report->campaigns(10)),
-            'countries' => $skip($none, 'paesi', fn () => $report->countries(10)),
-            'devices' => $skip($none, 'dispositivi', fn () => $report->devices()),
-            'browsers' => $skip($none, 'browser', fn () => $report->browsers(6)),
-            'systems' => $skip($none, 'sistemi', fn () => $report->systems(6)),
-            'heatmap' => $skip(null, 'mappa-oraria', fn () => $report->heatmap()),
-            'sites' => $report->host === null && ! $empty ? $run('siti', fn () => $report->sites(20)) : $none,
-
-            // Piu' a fondo.
-            'goals' => $run('obiettivi', fn () => $deep->goals()),
-            'funnel' => $skip([], 'percorso', fn () => $deep->funnel()),
-            'conversionSources' => $skip($none, 'obiettivi-per-fonte', fn () => $deep->conversionSources()),
-            'returningEnabled' => $deep->returningEnabled(),
-            'audience' => $skip(null, 'pubblico', fn () => $deep->audience()),
-            'behaviour' => $skip([], 'comportamento', fn () => $deep->audienceBehaviour()),
-            // Le coorti rileggono otto settimane di visite: senza il cookie dei visitatori di ritorno sarebbero sempre vuote.
-            'cohorts' => $empty || ! $deep->returningEnabled() ? [] : $run('coorti', fn () => $deep->cohorts()),
-            'companies' => $skip($none, 'aziende', fn () => $deep->companies()),
-            'products' => $skip($none, 'prodotti', fn () => $deep->products()),
-            'storefronts' => $skip($none, 'vetrine', fn () => $deep->storefronts()),
-            'searches' => $skip($none, 'ricerche', fn () => $deep->searches()),
-            'keywords' => $skip($none, 'parole-chiave', fn () => $deep->keywords()),
-            'exitPages' => $skip($none, 'uscite', fn () => $deep->exitPages()),
-            'regions' => $skip($none, 'regioni', fn () => $deep->regions()),
-            'cities' => $skip($none, 'citta', fn () => $deep->cities()),
-            'hasPlaces' => $empty ? false : $run('luoghi', fn () => $deep->hasPlaces()),
-        ];
-
-        arsort($slow);
-        $data['computed'] = ['at' => now()->toIso8601String(), 'seconds' => round(microtime(true) - $started, 1), 'slow' => $slow];
-
-        if ($slow !== []) {
-            Log::info('Statistiche: blocchi lenti (millisecondi)', ['sito' => $report->host, 'dal' => $period->from->toDateString(), 'al' => $period->to->toDateString(), 'umani' => $humans] + $slow);
-        }
-
-        return $data;
     }
 
     /** Tutto su una pagina sola: da dove si arriva, dove si va dopo, quanto ci si ferma. */
