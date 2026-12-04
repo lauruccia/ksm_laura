@@ -44,6 +44,7 @@ Route::middleware(['auth', 'vendor'])
 
         Route::get('/profilo', [VendorProfileController::class, 'edit'])->name('profile.edit');
         Route::put('/profilo', [VendorProfileController::class, 'update'])->name('profile.update');
+        Route::post('/profilo/anteprima', [VendorProfileController::class, 'preview'])->middleware('throttle:30,1')->name('profile.preview');
 
         // Campagne banner dell'azienda: statistiche e scadenze, con qualsiasi piano.
         Route::get('/pubblicita', [VendorAdvertisingController::class, 'index'])->name('advertising.index');

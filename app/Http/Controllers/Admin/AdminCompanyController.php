@@ -17,6 +17,8 @@ use App\Payments\KMoney\KMoneyShare;
 use App\Payments\PaymentException;
 use App\Payments\Subscriptions\SubscriptionActivator;
 use App\Support\BulkSelection;
+use App\Support\CompanyPageInput;
+use App\Support\CompanyPagePreview;
 use App\Support\CategoryTree;
 use App\Support\Domains\DomainConnectionChecker;
 use App\Support\Domains\HostingPanel;
@@ -227,6 +229,11 @@ class AdminCompanyController extends Controller
         return view('admin.companies.form', $this->formData($company->load('user')));
     }
 
+    public function preview(Request $request, Company $company): View
+    {
+        return CompanyPagePreview::render($request, $company, true);
+    }
+
     public function update(Request $request, Company $company): RedirectResponse
     {
         $data = $this->validated($request, $company);
@@ -319,6 +326,7 @@ class AdminCompanyController extends Controller
 
     private function validated(Request $request, ?Company $company = null): array
     {
+        CompanyPageInput::prepare($request);
         // Il vecchio database scriveva "-" dove il sito mancava.
         if (trim((string) $request->input('website')) === '-') {
             $request->merge(['website' => null]);
@@ -376,7 +384,7 @@ class AdminCompanyController extends Controller
             'gallery.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:12288'],
             'remove_gallery' => ['nullable', 'array'],
             'remove_gallery.*' => ['string'],
-        ] + WorkingHours::rules(), [], WorkingHours::attributes());
+        ] + CompanyPageInput::rules(true) + WorkingHours::rules(), [], WorkingHours::attributes());
 
         $kept = array_diff((array) $company?->offer_gallery, (array) ($data['remove_gallery'] ?? []));
 
@@ -404,7 +412,7 @@ class AdminCompanyController extends Controller
             'site_color' => ! empty($data['site_color_default']) ? null : (($data['site_color'] ?? null) ?: null),
             'is_active' => (bool) ($data['is_active'] ?? false),
             'working_hours' => WorkingHours::normalize($data['working_hours'] ?? null) ?: null,
-        ];
+        ] + CompanyPageInput::clean($data);
     }
 
     /**

@@ -81,6 +81,7 @@ Route::middleware(['auth', 'admin', 'admin.2fa'])
             ->only(['index'])->middleware('can:'.P::COMPANIES_VIEW);
 
         Route::middleware('can:'.P::COMPANIES_MANAGE)->group(function () {
+            Route::post('/aziende/{company}/anteprima', [AdminCompanyController::class, 'preview'])->middleware('throttle:30,1')->name('companies.preview');
             Route::resource('aziende', AdminCompanyController::class)
                 ->parameters(['aziende' => 'company'])->names('companies')
                 ->except(['index']);

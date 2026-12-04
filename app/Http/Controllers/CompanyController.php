@@ -122,6 +122,13 @@ class CompanyController extends Controller
         // Biglietto e anagrafica non hanno una pagina: esistono solo in directory.
         abort_unless($company->is_active && $company->hasPage() && $tenant->scope()->allowsCompany($company), 404);
 
+        return $this->page($company, $tenant, $seo);
+    }
+
+    /** Anche l'anteprima autorizzata usa dati, permessi e viste della pagina reale. */
+    public function page(Company $company, TenantContext $tenant, CompanySeo $seo, bool $isPreview = false): View
+    {
+
         $company->load(['category.parent.parent', 'plan'])->loadAvg('reviews', 'rating')->loadCount('reviews');
 
         $products = null;
@@ -140,7 +147,8 @@ class CompanyController extends Controller
             'company' => $company,
             'template' => $template,
             'accent' => SiteTemplate::color($company, $template),
-            'noindex' => $seo->noindex($company),
+            'isPreview' => $isPreview,
+            'noindex' => $isPreview || $seo->noindex($company),
             'schemaType' => $seo->schemaType($company),
             'landingUrls' => $seo->landingUrls($company, $city !== '' ? $city : null),
             'related' => $seo->related($company),

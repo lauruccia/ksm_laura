@@ -57,7 +57,7 @@ class VendorNavTest extends TestCase
         $this->actingAs($this->vendor)->get(route('vendor.dashboard'))
             ->assertOk()
             ->assertSeeInOrder(['Riepilogo', 'Negozio', 'Prodotti', 'Nuovo prodotto', 'Ordini ricevuti', 'Quote KMoney',
-                'Azienda', 'Profilo azienda', 'Metodi di incasso', 'Piano', 'Sul sito', 'La mia scheda pubblica', 'Catalogo', 'Carrello',
+                'Azienda', 'Pagina azienda', 'Metodi di incasso', 'Piano', 'Sul sito', 'La mia scheda pubblica', 'Catalogo', 'Carrello',
                 'Altre aree', 'Il mio account'])
             ->assertSee(route('vendor.products.create'), false)
             ->assertSee(route('companies.show', ['company' => 'caseificio-rossi']), false);
@@ -77,7 +77,7 @@ class VendorNavTest extends TestCase
 
         $this->actingAs($this->vendor)->get(route('vendor.dashboard'))
             ->assertOk()
-            ->assertSee('Profilo azienda')
+            ->assertSee('Pagina azienda')
             ->assertDontSee('Nuovo prodotto')
             ->assertDontSee('Metodi di incasso');
     }

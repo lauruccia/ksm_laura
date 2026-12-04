@@ -1,7 +1,9 @@
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
-    @include('partials.google-tag')
+    @unless ($isPreview ?? false)
+        @include('partials.google-tag')
+    @endunless
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -57,7 +59,9 @@
     @include('partials.site-head')
 </head>
 <body>
-    @include('partials.header')
+    @unless (($companyPageLayout ?? false) && $tenant->isCompanySite())
+        @include('partials.header')
+    @endunless
 
     <main>
         @include('partials.flash')
@@ -71,7 +75,9 @@
     @if ($analyticsUid)
         <script src="{{ asset('js/analytics.js') }}?v={{ filemtime(public_path('js/analytics.js')) }}" defer></script>
     @endif
-    @include('partials.consent-banner')
+    @unless ($isPreview ?? false)
+        @include('partials.consent-banner')
+    @endunless
     @stack('scripts')
 </body>
 </html>

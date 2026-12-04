@@ -18,7 +18,7 @@
 @endif
 
 <li class="ksm-panel__sep">Azienda</li>
-<li><a href="{{ route('vendor.profile.edit') }}" @if (request()->routeIs('vendor.profile.*')) aria-current="page" @endif><x-icon name="building" :size="18" /><span>Profilo azienda</span></a></li>
+<li><a href="{{ route('vendor.profile.edit') }}" @if (request()->routeIs('vendor.profile.*')) aria-current="page" @endif><x-icon name="building" :size="18" /><span>Pagina azienda</span></a></li>
 @if ($canSell)
     <li><a href="{{ route('vendor.payments.edit') }}" @if (request()->routeIs('vendor.payments.*')) aria-current="page" @endif><x-icon name="card" :size="18" /><span>Metodi di incasso</span></a></li>
 @endif

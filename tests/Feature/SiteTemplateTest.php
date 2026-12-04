@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\PlanCapabilities;
 use App\Support\SiteTemplate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
@@ -123,6 +124,7 @@ class SiteTemplateTest extends TestCase
 
     public function test_l_amministratore_sceglie_modello_e_colore(): void
     {
+        Http::fake(['nominatim.openstreetmap.org/*' => Http::response([], 200)]);
         $role = Role::firstOrCreate(
             ['slug' => Role::SUPER_ADMIN],
             ['name' => 'Super amministratore', 'is_system' => true]
@@ -143,7 +145,7 @@ class SiteTemplateTest extends TestCase
 
         $this->actingAs($admin)
             ->put(route('admin.companies.update', $company), $payload + ['site_template' => 'vetrina', 'site_color' => '#2f5d3a'])
-            ->assertSessionHasNoErrors();
+            ->assertRedirect()->assertSessionHas('success')->assertSessionHasNoErrors();
 
         $company->refresh();
         $this->assertSame('vetrina', $company->site_template);

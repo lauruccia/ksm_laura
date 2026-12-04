@@ -24,7 +24,7 @@ class Company extends Model
         'address', 'city', 'region', 'website', 'phone', 'email', 'banner', 'logo',
         'working_hours', 'offer_gallery', 'company_description', 'company_location',
         'personal_page', 'is_active', 'base_shipping_rate', 'per_kg_rate',
-        'latitude', 'longitude', 'site_template', 'site_color',
+        'latitude', 'longitude', 'site_template', 'site_color', 'site_headline', 'site_intro', 'site_sections',
     ];
 
     protected $casts = [
@@ -32,6 +32,7 @@ class Company extends Model
         'offer_gallery' => 'array',
         'is_active' => 'boolean',
         'force_www' => 'boolean',
+        'site_sections' => 'array',
     ];
 
     /** I soli domini della rete su cui l'azienda si vede, se ne ha scelti. Nessuno: ovunque la comprendano. */

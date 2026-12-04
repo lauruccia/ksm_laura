@@ -22,7 +22,9 @@
         'fullsize', 'source',
     ];
 
-    document.querySelectorAll('textarea[data-richtext]').forEach((textarea) => {
+    const instances = new Map();
+    const init = (root = document) => root.querySelectorAll('textarea[data-richtext]').forEach((textarea) => {
+        if (instances.has(textarea)) return;
         // Le descrizioni vecchie sono testo semplice: gli a capo diventano paragrafi.
         if (textarea.value.trim() !== '' && !TAG.test(textarea.value)) {
             textarea.value = textarea.value
@@ -33,7 +35,7 @@
 
         const editor = Jodit.make(textarea, {
             language: 'it',
-            height: 440,
+            height: Number(textarea.dataset.richtextHeight) || 440,
             minHeight: 260,
             buttons: BUTTONS,
             buttonsMD: BUTTONS,
@@ -75,6 +77,19 @@
             }
         };
 
-        textarea.form?.addEventListener('submit', sync);
+        if (editor.editor) {
+            editor.editor.setAttribute('role', 'textbox');
+            editor.editor.setAttribute('aria-multiline', 'true');
+            editor.editor.setAttribute('aria-label', textarea.labels?.[0]?.textContent.trim() || 'Testo formattato');
+        }
+        const form = textarea.form;
+        form?.addEventListener('submit', sync);
+        instances.set(textarea, { editor, sync, form });
     });
+    window.KsmRichText = {
+        init,
+        sync(root = document) { instances.forEach((instance, textarea) => { if (root.contains(textarea)) instance.sync(); }); },
+        destroy(root) { instances.forEach((instance, textarea) => { if (root.contains(textarea)) { instance.form?.removeEventListener('submit', instance.sync); instance.editor.destruct(); instances.delete(textarea); } }); },
+    };
+    init();
 })();

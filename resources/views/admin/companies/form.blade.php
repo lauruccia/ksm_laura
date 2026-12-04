@@ -22,7 +22,9 @@
         </div>
     </div>
 
-    <form class="ksm-formpage" method="POST" enctype="multipart/form-data"
+    @include('partials.company-editor-assets')
+    <form class="ksm-formpage" method="POST" enctype="multipart/form-data" data-company-editor
+          @if ($company->exists && $company->hasPage()) data-preview-url="{{ route('admin.companies.preview', $company) }}" @endif
           action="{{ $company->exists ? route('admin.companies.update', $company) : route('admin.companies.store') }}">
         @csrf
         @if ($company->exists)
@@ -119,34 +121,6 @@
                     @error('category_id')<span class="ksm-error">{{ $message }}</span>@enderror
                 </div>
 
-                <div class="ksm-field">
-                    <label class="ksm-label" for="site_template">Modello del sito</label>
-                    <select class="ksm-select" id="site_template" name="site_template">
-                        <option value="">Automatico (dalla categoria)</option>
-                        @foreach ($siteTemplates as $key => $label)
-                            <option value="{{ $key }}" @selected(old('site_template', $company->site_template) === $key)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                    <small class="ksm-muted">Automatico: lo decide la categoria dell'azienda. Qui si cambia solo per questa azienda.</small>
-                    @error('site_template')<span class="ksm-error">{{ $message }}</span>@enderror
-                </div>
-
-                <div class="ksm-field">
-                    <label class="ksm-label" for="site_color">Colore principale del sito</label>
-                    @php($hasColor = preg_match('/^#[0-9a-fA-F]{6}$/', (string) old('site_color', $company->site_color)) === 1)
-                    <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap;">
-                        <input id="site_color" name="site_color" type="color" style="width: 56px; height: 40px; padding: 2px;"
-                               oninput="this.form.site_color_default.checked = false"
-                               value="{{ $hasColor ? old('site_color', $company->site_color) : '#9E2A1B' }}">
-                        <label style="display: flex; gap: 8px; align-items: center;">
-                            <input type="checkbox" name="site_color_default" value="1"
-                                   @checked(old('site_color_default', ! $hasColor))>
-                            Usa il colore del modello
-                        </label>
-                    </div>
-                    <small class="ksm-muted">Cambia pulsanti, link e dettagli del sito. Per scegliere un colore togli la spunta.</small>
-                    @error('site_color')<span class="ksm-error">{{ $message }}</span>@enderror
-                </div>
             </div>
         </section>
 
@@ -316,7 +290,7 @@
 
         {{-- Indirizzo e descrizione ------------------------------------ --}}
         <section class="ksm-box ksm-formpage__wide">
-            <div class="ksm-box__head"><h2>Indirizzo e descrizione</h2></div>
+            <div class="ksm-box__head"><h2>Indirizzo e posizione</h2></div>
 
             <div class="ksm-formgrid">
                 <div class="ksm-field">
@@ -346,14 +320,9 @@
 
             @include('partials.location-picker')
 
-            <div class="ksm-field">
-                <label class="ksm-label" for="company_description">Descrizione</label>
-                <textarea class="ksm-textarea" id="company_description" name="company_description" data-richtext
-                          rows="8">{{ old('company_description', $company->company_description) }}</textarea>
-                @include('partials.richtext-assets')
-                @error('company_description')<span class="ksm-error">{{ $message }}</span>@enderror
-            </div>
         </section>
+
+        @include('partials.company-page-fields', ['canChooseLayout' => true])
 
         {{-- Orari ------------------------------------------------------ --}}
         <section class="ksm-box">
@@ -433,7 +402,7 @@
                               style="background-image: url('{{ asset('storage/'.$company->banner) }}')"></span>
                     @endif
                     <input class="ksm-input" id="banner" name="banner" type="file" accept="image/jpeg,image/png,image/webp"
-                           data-image-editor data-ratios="4:1,free" data-max="2000x500">
+                           data-image-editor data-ratios="4:3,16:9,4:1,free" data-max="2000x1200">
                     <small class="ksm-muted">JPG, PNG o WebP, striscia 4:1 come in cima alla pagina dell'azienda. Si salva in WebP.</small>
                     @error('banner')<span class="ksm-error">{{ $message }}</span>@enderror
                 </div>

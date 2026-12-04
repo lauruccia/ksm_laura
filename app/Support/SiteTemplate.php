@@ -10,8 +10,8 @@ use App\Models\CompanyCategory;
  *
  * Si sceglie in questo ordine: quello scritto sull'azienda, poi quello della
  * sua categoria, poi quello della categoria superiore, a salire. Senza nessuno
- * vale l'Essenziale, cioe' la scheda di sempre: finche' non si assegna un
- * modello a una categoria, nessun sito cambia.
+ * vale l'Essenziale, cioe' la scheda di sempre: finche' un amministratore non
+ * assegna un modello, nessun sito cambia.
  */
 final class SiteTemplate
 {
@@ -34,12 +34,13 @@ final class SiteTemplate
     /** @return array<string, string> chiave => nome, per i menu a tendina */
     public static function choices(): array
     {
-        return array_map(fn (array $template) => $template[0], self::TEMPLATES);
+        return array_map(fn (array $template) => $template[0], self::TEMPLATES)
+            + collect(config('company-templates', []))->map(fn (array $template) => $template['name'].' · '.$template['category'])->all();
     }
 
     public static function isValid(?string $key): bool
     {
-        return $key !== null && isset(self::TEMPLATES[$key]);
+        return $key !== null && (isset(self::TEMPLATES[$key]) || isset(config('company-templates', [])[$key]));
     }
 
     public static function for(Company $company): string
@@ -68,7 +69,16 @@ final class SiteTemplate
 
     public static function view(string $key): string
     {
+        if (isset(config('company-templates', [])[$key])) {
+            return 'pages.companies.templates.professional';
+        }
+
         return (self::TEMPLATES[$key] ?? self::TEMPLATES[self::ESSENTIAL])[1];
+    }
+
+    public static function definition(string $key): array
+    {
+        return config('company-templates.'.$key, config('company-templates.essenza'));
     }
 
     /** Il colore scelto dall'azienda, se valido; altrimenti quello del modello. */
@@ -78,7 +88,7 @@ final class SiteTemplate
 
         return preg_match('/^#[0-9a-fA-F]{6}$/', $chosen) === 1
             ? strtoupper($chosen)
-            : (self::DEFAULT_COLOR[$key] ?? self::DEFAULT_COLOR[self::ESSENTIAL]);
+            : (config('company-templates.'.$key.'.color') ?? self::DEFAULT_COLOR[$key] ?? self::DEFAULT_COLOR[self::ESSENTIAL]);
     }
 
     /** Testo chiaro o scuro, a seconda di quanto e' chiaro il colore su cui sta. */
